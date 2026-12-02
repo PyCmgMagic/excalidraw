@@ -7,6 +7,7 @@ import {
   filterCommentThreads,
   formatCommentTimestamp,
   getCommentStats,
+  getEmbeddedCommentThreads,
   getNextCommentNumber,
   mergeImportedThreads,
   parseCommentsBundle,
@@ -169,6 +170,22 @@ describe("comment actions and filters", () => {
 });
 
 describe("comments JSON", () => {
+  it("extracts supported native scene reviews without interpreting other metadata", () => {
+    const review = { version: 1, threads: [bound, canvas] };
+    expect(getEmbeddedCommentThreads({ excalidrawComments: review })).toEqual(
+      review.threads,
+    );
+    for (const customData of [
+      undefined,
+      {},
+      { otherExtension: review },
+      { excalidrawComments: { ...review, version: 2 } },
+      { excalidrawComments: { ...review, threads: [{ id: "broken" }] } },
+    ]) {
+      expect(getEmbeddedCommentThreads(customData)).toEqual([]);
+    }
+  });
+
   const bundle = {
     type: "excalidraw-comments",
     version: 1,
