@@ -119,6 +119,7 @@ import {
 import { updateStaleImageStatuses } from "./data/FileManager";
 import { FileStatusStore } from "./data/fileStatusStore";
 import {
+  getInitialDraftId,
   importFromLocalStorage,
   importUsernameFromLocalStorage,
 } from "./data/localStorage";
@@ -155,16 +156,20 @@ import {
   activeCommentIdAtom,
   isPlacingCommentAtom,
   pendingDraftAnchorAtom,
+  setCommentsScene,
   showCommentPinsAtom,
 } from "./comments/commentsState";
 import { PresentationOverlay } from "./presentation/PresentationOverlay";
 import {
+  activatePresentationCanvas,
   createSlideFrame,
   exitPresentation,
+  flushPresentationConfig,
   hydratePresentationConfig,
   presentationSessionAtom,
   startPresentation,
 } from "./presentation/presentationState";
+import { getCanvasFrames } from "./presentation/slideUtils";
 
 import type { CollabAPI } from "./collab/Collab";
 
@@ -232,6 +237,7 @@ const shareableLinkConfirmDialog = {
 } as const;
 
 const initializeScene = async (opts: {
+  initialDraftId: string;
   collabAPI: CollabAPI | null;
   excalidrawAPI: ExcalidrawImperativeAPI;
 }): Promise<
@@ -261,7 +267,13 @@ const initializeScene = async (opts: {
       repairBindings: true,
       deleteInvisibleElements: true,
     }),
-    appState: restoreAppState(localDataState?.appState, null),
+    appState: restoreAppState(
+      {
+        ...localDataState.appState,
+        canvasId: localDataState.appState?.canvasId || opts.initialDraftId,
+      },
+      null,
+    ),
   };
 
   let roomLinkData = getCollaborationLinkData(window.location.href);
@@ -290,7 +302,11 @@ const initializeScene = async (opts: {
             localDataState?.elements,
           ),
           appState: restoreAppState(
-            imported.appState,
+            {
+              ...imported.appState,
+              canvasId:
+                imported.appState?.canvasId || `share-${jsonBackendMatch[1]}`,
+            },
             // local appState when importing from backend to ensure we restore
             // localStorage user settings which we do not persist on server.
             localDataState?.appState,
@@ -358,6 +374,7 @@ const initializeScene = async (opts: {
           ...restoreAppState(
             {
               ...scene?.appState,
+              canvasId: `room-${roomLinkData.roomId}`,
               theme: localDataState?.appState?.theme || scene?.appState?.theme,
             },
             excalidrawAPI.getAppState(),
@@ -411,6 +428,10 @@ const AppFeatureOverlays = () => {
 const ExcalidrawWrapper = () => {
   const excalidrawAPI = useExcalidrawAPI();
   const appRoot = useRef<HTMLDivElement>(null);
+  const initialDraftId = useRef<string | null>(null);
+  const featureCanvas = useRef<{ id: string; hasElements: boolean } | null>(
+    null,
+  );
   const shouldAnimateViewport = () =>
     !appRoot.current?.ownerDocument.defaultView?.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
@@ -603,10 +624,15 @@ const ExcalidrawWrapper = () => {
       return;
     }
 
-    initializeScene({ collabAPI, excalidrawAPI }).then(async (data) => {
-      loadImages(data, /* isInitialLoad */ true);
-      initialStatePromiseRef.current.promise.resolve(data.scene);
-    });
+    const draftId = (initialDraftId.current ??= getInitialDraftId(
+      appRoot.current?.ownerDocument.defaultView,
+    ));
+    initializeScene({ collabAPI, excalidrawAPI, initialDraftId: draftId }).then(
+      async (data) => {
+        loadImages(data, /* isInitialLoad */ true);
+        initialStatePromiseRef.current.promise.resolve(data.scene);
+      },
+    );
 
     const onHashChange = async (event: HashChangeEvent) => {
       event.preventDefault();
@@ -620,7 +646,11 @@ const ExcalidrawWrapper = () => {
         }
         excalidrawAPI.updateScene({ appState: { isLoading: true } });
 
-        initializeScene({ collabAPI, excalidrawAPI }).then((data) => {
+        initializeScene({
+          collabAPI,
+          excalidrawAPI,
+          initialDraftId: draftId,
+        }).then((data) => {
           loadImages(data);
           if (data.scene) {
             excalidrawAPI.updateScene({
@@ -703,11 +733,13 @@ const ExcalidrawWrapper = () => {
 
     const onUnload = () => {
       LocalData.flushSave();
+      void flushPresentationConfig();
     };
 
     const visibilityChange = (event: FocusEvent | Event) => {
       if (event.type === EVENT.BLUR || document.hidden) {
         LocalData.flushSave();
+        void flushPresentationConfig();
       }
       if (
         event.type === EVENT.VISIBILITY_CHANGE ||
@@ -765,6 +797,36 @@ const ExcalidrawWrapper = () => {
     appState: AppState,
     files: BinaryFiles,
   ) => {
+    const { canvasId } = appState;
+    const changedCanvas = featureCanvas.current?.id !== canvasId;
+    // A collaborative scene can deliver its elements after its initial empty canvas.
+    if (
+      canvasId &&
+      (changedCanvas ||
+        (!featureCanvas.current?.hasElements && elements.length > 0))
+    ) {
+      featureCanvas.current = {
+        id: canvasId,
+        hasElements: elements.length > 0,
+      };
+      if (
+        changedCanvas &&
+        excalidrawAPI &&
+        appJotaiStore.get(presentationSessionAtom).active
+      ) {
+        exitPresentation(excalidrawAPI, appRoot.current?.ownerDocument);
+      }
+      void setCommentsScene(
+        canvasId,
+        appRoot.current?.ownerDocument,
+        canvasId === initialDraftId.current,
+        elements,
+      );
+      void activatePresentationCanvas(
+        canvasId,
+        getCanvasFrames(elements).map((frame) => frame.id),
+      );
+    }
     if (collabAPI?.isCollaborating()) {
       collabAPI.syncElements(elements);
     }

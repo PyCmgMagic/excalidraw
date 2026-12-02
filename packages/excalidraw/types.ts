@@ -432,6 +432,8 @@ export interface AppState extends ElementsState {
   minimapEnabled: boolean;
   gridStep: number;
 
+  /** Document identity, retained across file saves and browser sessions. */
+  canvasId: string | null;
   fileHandle: FileSystemFileHandle | null;
   collaborators: Map<SocketId, Collaborator>;
   stats: {

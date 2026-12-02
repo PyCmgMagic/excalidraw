@@ -29,6 +29,7 @@ import type {
 } from "./types";
 
 export const commentThreadsAtom = atom<CommentThread[]>([]);
+export const commentsSceneKeyAtom = atom<string | null>(null);
 export const commentsHydratedAtom = atom(false);
 export const commentsFilterAtom = atom<CommentsFilter>("all");
 export const activeCommentIdAtom = atom<string | null>(null);
@@ -46,36 +47,109 @@ export const pendingDraftAnchorAtom = atom(
   },
 );
 
-let hydration: Promise<void> | undefined;
+type CommentsScene = {
+  key: string;
+  ready: Promise<void>;
+  pending: CommentThread[] | null;
+  checkedElements: boolean;
+};
+let activeScene: CommentsScene | undefined;
+const loading = new Map<string, Promise<void>>();
 
-export const hydrateComments = (ownerDocument?: Document): Promise<void> => {
-  if (!hydration) {
+const trackSceneLoad = (scene: CommentsScene, work: Promise<void>) => {
+  const ready = work.finally(() => {
+    if (loading.get(scene.key) === ready) {
+      loading.delete(scene.key);
+    }
+  });
+  scene.ready = ready;
+  loading.set(scene.key, ready);
+  return ready;
+};
+
+export const setCommentsScene = (
+  sceneKey: string,
+  ownerDocument?: Document,
+  migrateLegacy = false,
+  elements: readonly { id: string }[] = [],
+): Promise<void> => {
+  if (activeScene?.key === sceneKey) {
+    const scene = activeScene;
+    if (scene.checkedElements || !elements.length) {
+      return scene.ready;
+    }
+    scene.checkedElements = true;
+    // Collaboration may deliver elements after the empty scene is already
+    // editable. Merge only newly claimed legacy threads into the live review.
+    return trackSceneLoad(
+      scene,
+      scene.ready.then(async () => {
+        const { claimed } = await loadCommentThreads(sceneKey, false, elements);
+        if (activeScene === scene && claimed.length) {
+          appJotaiStore.set(
+            commentThreadsAtom,
+            (current) => mergeImportedThreads(current, claimed).threads,
+          );
+        }
+      }),
+    );
+  }
+  if (!activeScene) {
     appJotaiStore.set(
       commentAuthorAtom,
       loadCommentAuthor(getCommentAuthorStorage(ownerDocument)),
     );
-    hydration = loadCommentThreads().then((stored) => {
-      // A pin can be posted or a bundle imported while IndexedDB is opening.
-      const pending = appJotaiStore.get(commentThreadsAtom);
-      const threads = pending.length
-        ? mergeImportedThreads(stored, pending).threads
-        : stored;
+  }
+  const scene: CommentsScene = {
+    key: sceneKey,
+    ready: Promise.resolve(),
+    pending: null,
+    checkedElements: elements.length > 0,
+  };
+  activeScene = scene;
+  appJotaiStore.set(commentsSceneKeyAtom, sceneKey);
+  appJotaiStore.set(commentsHydratedAtom, false);
+  appJotaiStore.set(commentThreadsAtom, []);
+  appJotaiStore.set(activeCommentIdAtom, null);
+  appJotaiStore.set(isPlacingCommentAtom, false);
+  appJotaiStore.set(pendingDraftAnchorAtom, null);
+  appJotaiStore.set(commentsFilterAtom, "all");
+
+  const hydrate = async () => {
+    const { threads: stored } = await loadCommentThreads(
+      sceneKey,
+      migrateLegacy,
+      elements,
+    );
+    const threads = scene.pending
+      ? mergeImportedThreads(stored, scene.pending).threads
+      : stored;
+    if (scene === activeScene) {
       appJotaiStore.set(commentThreadsAtom, threads);
       appJotaiStore.set(commentsHydratedAtom, true);
-      if (pending.length) {
-        return saveCommentThreads(threads);
-      }
-    });
-  }
-  return hydration;
+    }
+    if (scene.pending) {
+      await saveCommentThreads(sceneKey, stored, threads);
+      scene.pending = null;
+    }
+  };
+  // Returning to a just-opened drawing must also see edits posted while that
+  // drawing's first read was pending.
+  const previous = loading.get(sceneKey);
+  return trackSceneLoad(scene, previous ? previous.then(hydrate) : hydrate());
 };
 
 const commitThreads = (threads: CommentThread[]) => {
+  const scene = activeScene;
+  if (!scene) {
+    return;
+  }
+  const previous = appJotaiStore.get(commentThreadsAtom);
   appJotaiStore.set(commentThreadsAtom, threads);
   if (appJotaiStore.get(commentsHydratedAtom)) {
-    void saveCommentThreads(threads);
+    void saveCommentThreads(scene.key, previous, threads);
   } else {
-    void hydrateComments();
+    scene.pending = threads;
   }
 };
 
@@ -94,7 +168,7 @@ export const createCommentFromDraft = (
   content: string,
   elementsMap?: ReadonlyMap<string, ExcalidrawElement>,
 ): CommentThread | null => {
-  if (!content.trim()) {
+  if (!activeScene || !content.trim()) {
     return null;
   }
   const threads = appJotaiStore.get(commentThreadsAtom);
@@ -179,10 +253,27 @@ export const deleteComment = (threadId: string): void => {
   }
 };
 
-export const importCommentThreads = (rawJson: string) => {
+export const importCommentThreads = (
+  rawJson: string,
+  targetScene: string | null,
+  confirmDifferentScene?: () => boolean,
+) => {
+  if (!targetScene || targetScene !== activeScene?.key) {
+    return {
+      ok: false as const,
+      error: "Canvas changed. Choose the comments file again.",
+    };
+  }
   const parsed = parseCommentsBundle(rawJson);
   if (!parsed.ok) {
     return parsed;
+  }
+  if (
+    parsed.sceneKey &&
+    parsed.sceneKey !== targetScene &&
+    !confirmDifferentScene?.()
+  ) {
+    return { ok: false as const, error: "Comments import cancelled." };
   }
   const { threads, addedCount, updatedCount } = mergeImportedThreads(
     appJotaiStore.get(commentThreadsAtom),

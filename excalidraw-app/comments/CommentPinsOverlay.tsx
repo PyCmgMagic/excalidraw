@@ -13,7 +13,6 @@ import {
   commentDraftTextAtom,
   commentThreadsAtom,
   createCommentFromDraft,
-  hydrateComments,
   isPlacingCommentAtom,
   pendingDraftAnchorAtom,
   replyToComment,
@@ -116,10 +115,6 @@ export const CommentPinsOverlay = ({
       setPopoverId(null);
     }
   }, [activeId, hidden, placing, popoverId, showPins]);
-
-  useEffect(() => {
-    void hydrateComments(root.current?.ownerDocument);
-  }, []);
 
   // Keep panning and element drags out of React's render path. Both canvas
   // events can fire in a single frame, including for in-place element edits.

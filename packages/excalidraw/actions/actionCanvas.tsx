@@ -6,6 +6,7 @@ import {
   ZOOM_STEP,
   CODES,
   KEYS,
+  randomId,
 } from "@excalidraw/common";
 
 import { getNonDeletedElements } from "@excalidraw/element";
@@ -101,6 +102,7 @@ export const actionClearCanvas = register({
       ),
       appState: {
         ...getDefaultAppState(),
+        canvasId: appState.canvasId ? randomId() : null,
         files: {},
         theme: appState.theme,
         penMode: appState.penMode,

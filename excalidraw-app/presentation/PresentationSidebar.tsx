@@ -24,9 +24,9 @@ import {
   createSlideFrame,
   exportSlidesHandout,
   focusFrameInEditor,
-  hydratePresentationConfig,
   moveSlide,
   persistPresentationConfig,
+  presentationCanvasIdAtom,
   presentationConfigAtom,
   presentationHydratedAtom,
   renderSlideSvg,
@@ -169,19 +169,30 @@ const IconButton = ({
   </button>
 );
 
-const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
+const SidebarEditor = ({
+  api,
+  canvasId,
+}: {
+  api: ExcalidrawImperativeAPI;
+  canvasId: string;
+}) => {
   const config = useAtomValue(presentationConfigAtom, { store: appJotaiStore });
   const [scene, setScene] = useState<SceneSnapshot | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [includeSpeakerNotes, setIncludeSpeakerNotes] = useState(false);
   const root = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let previous: SceneSnapshot | null = null;
     const read = () => {
       const appState = api.getAppState();
-      if (appState.isLoading) {
+      if (
+        appState.isLoading ||
+        appJotaiStore.get(presentationCanvasIdAtom) !== canvasId ||
+        !appJotaiStore.get(presentationHydratedAtom)
+      ) {
         return;
       }
       const elements = api.getSceneElements();
@@ -208,7 +219,7 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
     const unsubscribe = api.onChange(read);
     read();
     return unsubscribe;
-  }, [api]);
+  }, [api, canvasId]);
 
   const slides = useMemo(
     () => (scene ? resolveSlides(config, scene.elements) : []),
@@ -243,6 +254,7 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
         api,
         slides,
         root.current?.ownerDocument.defaultView,
+        includeSpeakerNotes,
       );
     } finally {
       setExporting(false);
@@ -301,6 +313,15 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
         >
           {downloadIcon} {exporting ? "Exporting…" : "Export Handout"}
         </button>
+        <label className="presentation-sidebar__handout-notes">
+          <input
+            type="checkbox"
+            checked={includeSpeakerNotes}
+            disabled={!activeCount || exporting}
+            onChange={(event) => setIncludeSpeakerNotes(event.target.checked)}
+          />
+          Include speaker notes in handout
+        </label>
       </div>
       {slides.length === 0 ? (
         <div className="presentation-sidebar__empty">
@@ -471,11 +492,11 @@ export const PresentationSidebar = () => {
   const hydrated = useAtomValue(presentationHydratedAtom, {
     store: appJotaiStore,
   });
-  useEffect(() => {
-    void hydratePresentationConfig();
-  }, []);
-  return api && hydrated ? (
-    <SidebarEditor api={api} />
+  const canvasId = useAtomValue(presentationCanvasIdAtom, {
+    store: appJotaiStore,
+  });
+  return api && hydrated && canvasId ? (
+    <SidebarEditor key={canvasId} api={api} canvasId={canvasId} />
   ) : (
     <p role="status">Loading slides…</p>
   );

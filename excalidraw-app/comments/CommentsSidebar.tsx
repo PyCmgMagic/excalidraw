@@ -19,12 +19,12 @@ import {
   commentDraftTextAtom,
   commentsFilterAtom,
   commentsHydratedAtom,
+  commentsSceneKeyAtom,
   commentThreadsAtom,
   createCommentFromDraft,
   deleteComment,
   focusCommentOnCanvas,
   getSelectedCommentAnchor,
-  hydrateComments,
   importCommentThreads,
   isPlacingCommentAtom,
   pendingDraftAnchorAtom,
@@ -235,10 +235,12 @@ export function CommentsSidebar() {
   const api = useExcalidrawAPI();
   const root = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const importTarget = useRef<string | null>(null);
   const selectedButton = useRef<HTMLButtonElement>(null);
   const pinButton = useRef<HTMLButtonElement>(null);
   const tabsId = useId();
   const threads = useAtomValue(commentThreadsAtom, storeOptions);
+  const sceneKey = useAtomValue(commentsSceneKeyAtom, storeOptions);
   const hydrated = useAtomValue(commentsHydratedAtom, storeOptions);
   const activeId = useAtomValue(activeCommentIdAtom, storeOptions);
   const [filter, setFilter] = useAtom(commentsFilterAtom, storeOptions);
@@ -254,7 +256,6 @@ export function CommentsSidebar() {
 
   useEffect(() => {
     const sidebar = root.current;
-    void hydrateComments(sidebar?.ownerDocument);
     // The editor treats wheel events on any textarea as canvas navigation.
     const scrollSidebar = (event: WheelEvent) => event.stopPropagation();
     sidebar?.addEventListener("wheel", scrollSidebar, { passive: true });
@@ -310,13 +311,22 @@ export function CommentsSidebar() {
   const exportFile = () => {
     const doc = root.current?.ownerDocument;
     const view = doc?.defaultView;
-    if (!doc || !view || !api) {
+    if (
+      !doc ||
+      !view ||
+      !api ||
+      !sceneKey ||
+      sceneKey !== appJotaiStore.get(commentsSceneKeyAtom)
+    ) {
       return;
     }
     try {
-      const file = new view.Blob([serializeCommentsBundle(threads)], {
-        type: "application/json",
-      });
+      const file = new view.Blob(
+        [serializeCommentsBundle(threads, Date.now(), sceneKey)],
+        {
+          type: "application/json",
+        },
+      );
       const url = view.URL.createObjectURL(file);
       const link = doc.createElement("a");
       try {
@@ -333,12 +343,19 @@ export function CommentsSidebar() {
       api.setToast({ message: "Could not export comments" });
     }
   };
-  const importFile = async (file?: File) => {
+  const importFile = async (targetScene: string | null, file?: File) => {
     if (!file || !api) {
       return;
     }
     try {
-      const result = importCommentThreads(await file.text());
+      const result = importCommentThreads(
+        await file.text(),
+        targetScene,
+        () =>
+          !!root.current?.ownerDocument.defaultView?.confirm(
+            "These comments were exported from a different canvas. Import them into this canvas?",
+          ),
+      );
       api.setToast({
         message: result.ok
           ? `Comments imported · ${result.addedCount} added, ${result.updatedCount} updated`
@@ -385,7 +402,7 @@ export function CommentsSidebar() {
         <button
           type="button"
           ref={pinButton}
-          disabled={!api || !!draft}
+          disabled={!api || !sceneKey || !!draft}
           aria-pressed={placing}
           onClick={() => {
             if (
@@ -405,7 +422,7 @@ export function CommentsSidebar() {
         <button
           type="button"
           ref={selectedButton}
-          disabled={!api || !hasSelection || !!draft}
+          disabled={!api || !sceneKey || !hasSelection || !!draft}
           title={
             hasSelection ? undefined : "Select an element on the canvas first"
           }
@@ -435,7 +452,10 @@ export function CommentsSidebar() {
         <button
           type="button"
           disabled={!api || !hydrated}
-          onClick={() => fileInput.current?.click()}
+          onClick={() => {
+            importTarget.current = sceneKey;
+            fileInput.current?.click();
+          }}
         >
           Import JSON
         </button>
@@ -448,7 +468,7 @@ export function CommentsSidebar() {
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
-            void importFile(file);
+            void importFile(importTarget.current, file);
           }}
         />
       </div>
@@ -544,7 +564,7 @@ export function CommentsSidebar() {
         {api &&
           visibleThreads.map((thread, index) => (
             <ThreadCard
-              key={thread.id}
+              key={JSON.stringify([sceneKey, thread.id])}
               thread={thread}
               api={api}
               elementsMap={elementsMap}

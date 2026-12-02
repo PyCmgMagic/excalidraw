@@ -24,7 +24,7 @@
 
 ### 2.1 分层与隔离原则
 
-为保证对上游大型 Monorepo 的**最小侵入性**与**零回归风险**，所有新增业务逻辑完全隔离在 `excalidraw-app/presentation/` 与 `excalidraw-app/comments/` 两个独立目录内，**未修改 `packages/*` 下的任何核心编辑器源码**，仅通过上游公开的 `ExcalidrawImperativeAPI`、`useExcalidrawAPI()`、`exportScene`、`newFrameElement`、`sceneCoordsToViewportCoords` 等接口完成集成。
+演示与批注分别位于 `excalidraw-app/presentation/` 和 `excalidraw-app/comments/`。编辑器将 `appState.canvasId` 随原生文件、浏览器草稿和撤销历史保存，应用层用这个标识切换对应的演示配置与批注集合。
 
 ```mermaid
 flowchart TB
@@ -78,7 +78,7 @@ flowchart TB
 
 ## 3. 核心数据模型与持久化策略
 
-为确保导出的 `.excalidraw` 文件与原版 Excalidraw 100% 兼容，演示配置与批注线程**不写入画布元素自定义脏字段**，而是复用上游已内置的 `idb-keyval` 在浏览器 IndexedDB 中独立存储：
+原生文件只携带画布标识。批注内容、播放顺序、隐藏页和演讲备注按该标识保存在当前浏览器的 IndexedDB。首次打开缺少标识的旧文件时，用文件名与文件内容计算标识；通过本版本保存后，文件改名仍保留标识。旧版全局数据按匹配的元素和 Frame 迁移，旧坐标图钉归入升级前的本地草稿。
 
 1. **演示配置（`excalidraw-presentation-db` / `presentation-store`）**
    - `PresentationConfig`：维护 `aspectRatio`（`16:9` / `4:3`）、`slideOrder`（自定义播放顺序）及 `slidesById`（每页 `hidden` 与 `notes` 备注）。
@@ -131,7 +131,7 @@ flowchart TB
   - **OpenAI Codex CLI（`v0.173.0`，模型 `gpt-6.2-astra`，推理强度 `ultra`）**：按严格文件白名单接收架构契约工单，并行承担 `presentation/` 与 `comments/` 模块实现、Vitest 单元测试编写、应用集成与 Chromium 浏览器自动化自检。
 - **人类主导的关键决策与把控**：
   1. 明确双赛道隔离策略，避开与赛道一“图层系统”撞车，最终选定将 Excalidraw+ 两个商业占位 Tab 开源落地的高辨识度方案。
-  2. 制定低侵入架构红线（零修改 `packages/*`、独立 IndexedDB 不污染 `.excalidraw`、分阶段验收与中文 Commit 追溯）。
+  2. 确定文件兼容和本地存储的边界，并以实际编辑、切换与导出流程分阶段验收。
   3. 统筹多工具分工调度、审核每个阶段产出与推送节奏，确保所有功能在本地无后端依赖下 100% 可复现。
 
 ---

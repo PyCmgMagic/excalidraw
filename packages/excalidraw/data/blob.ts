@@ -8,6 +8,7 @@ import {
 } from "@excalidraw/common";
 
 import { getRenderEnvironment } from "@excalidraw/element/renderEnvironment";
+import { hashString } from "@excalidraw/element";
 
 import { supported as nativeFileSystemSupported } from "browser-fs-access";
 
@@ -177,6 +178,14 @@ export const loadSceneOrLibraryFromBlob = async (
               theme: localAppState?.theme,
               fileHandle: fileHandle || blob.handle || null,
               ...cleanAppStateForExport(data.appState || {}),
+              // Reopening an unchanged pre-ID file must select its original local annotations.
+              canvasId:
+                typeof data.appState?.canvasId === "string" &&
+                data.appState.canvasId
+                  ? data.appState.canvasId
+                  : `file-${hashString(
+                      "name" in blob ? String(blob.name) : "",
+                    )}-${hashString(contents)}`,
               ...(localAppState
                 ? getScrollToContentState(elements, localAppState)
                 : {}),

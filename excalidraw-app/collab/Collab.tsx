@@ -568,6 +568,7 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       // to database even if deleted before creating the room.
       this.excalidrawAPI.updateScene({
         elements,
+        appState: { canvasId: `room-${roomId}` },
         captureUpdate: CaptureUpdateAction.NEVER,
       });
 

@@ -1,14 +1,19 @@
+import { beforeEach } from "vitest";
+
 import { CommandPalette, Excalidraw } from "@excalidraw/excalidraw";
 import { UI } from "@excalidraw/excalidraw/tests/helpers/ui";
 import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@excalidraw/excalidraw/tests/test-utils";
 
 import { CommentPinsOverlay } from "../comments/CommentPinsOverlay";
+import { setCommentsScene } from "../comments/commentsState";
 import { AppSidebar } from "../components/AppSidebar";
+import { activatePresentationCanvas } from "../presentation/presentationState";
 
 const openFeatureTab = async (name: string) => {
   fireEvent.click(screen.getByRole("button", { name: "Library" }));
@@ -19,9 +24,14 @@ const openFeatureTab = async (name: string) => {
 };
 
 describe("Open-source sidebar features", () => {
-  beforeEach(async () => {
+  beforeEach(async ({ task }) => {
+    const canvasId = `open-features-${task.id}`;
+    await Promise.all([
+      setCommentsScene(canvasId),
+      activatePresentationCanvas(canvasId, []),
+    ]);
     await render(
-      <Excalidraw>
+      <Excalidraw initialData={{ appState: { canvasId } }}>
         <AppSidebar />
         <CommentPinsOverlay />
         <CommandPalette />
@@ -38,6 +48,47 @@ describe("Open-source sidebar features", () => {
     expect(window.h.elements).toMatchObject([
       { type: "frame", name: "Slide 1" },
     ]);
+  });
+
+  it("exports speaker notes only when requested", async () => {
+    const panel = await openFeatureTab("Presentation slides");
+    fireEvent.click(await panel.findByRole("button", { name: "New Slide" }));
+    fireEvent.click(await panel.findByText("Speaker Notes"));
+    const notes = "Speaker-only details";
+    fireEvent.change(
+      panel.getByRole("textbox", { name: /Speaker notes for/ }),
+      {
+        target: { value: notes },
+      },
+    );
+    const include = panel.getByRole("checkbox", {
+      name: "Include speaker notes in handout",
+    });
+    expect(include).not.toBeChecked();
+
+    const popup = document.body.appendChild(document.createElement("iframe"));
+    const open = vi.spyOn(window, "open").mockReturnValue(popup.contentWindow);
+    try {
+      const button = panel.getByRole("button", { name: "Export Handout" });
+      for (const speaker of [false, true]) {
+        if (speaker) {
+          fireEvent.click(include);
+        }
+        fireEvent.click(button);
+        await waitFor(() =>
+          expect(
+            popup.contentDocument?.querySelector("section img"),
+          ).toBeTruthy(),
+        );
+        expect(popup.contentDocument?.body.textContent?.includes(notes)).toBe(
+          speaker,
+        );
+        popup.contentDocument?.body.replaceChildren();
+      }
+    } finally {
+      open.mockRestore();
+      popup.remove();
+    }
   });
 
   it("posts and resolves a comment on the selected element", async () => {

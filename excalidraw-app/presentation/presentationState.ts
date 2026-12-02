@@ -47,28 +47,87 @@ export const presentationConfigAtom = atom(createDefaultPresentationConfig());
 export const presentationSessionAtom = atom(inactiveSession);
 export const presentationHydratedAtom = atom(false);
 
-let hydration: Promise<void> | undefined;
-const currentConfig = () => appJotaiStore.get(presentationConfigAtom);
+export const presentationCanvasIdAtom = atom<string | null>(null);
 
-export const hydratePresentationConfig = (): Promise<void> => {
-  if (!hydration) {
-    const initial = currentConfig();
-    hydration = loadPresentationConfig().then((loaded) => {
-      if (currentConfig() === initial) {
-        appJotaiStore.set(presentationConfigAtom, loaded);
-      }
-      appJotaiStore.set(presentationHydratedAtom, true);
-    });
-  }
-  return hydration;
+let saving = Promise.resolve();
+const scheduleSave = debounce(
+  (canvasId: string, config: PresentationConfig) => {
+    // Capture the key together with its snapshot, even when a switch flushes the debounce.
+    saving = saving.then(() => savePresentationConfig(canvasId, config));
+  },
+  200,
+);
+
+export const flushPresentationConfig = (): Promise<void> => {
+  scheduleSave.flush();
+  return saving;
 };
 
-const scheduleSave = debounce(savePresentationConfig, 200);
+const currentConfig = () => appJotaiStore.get(presentationConfigAtom);
+let activeCanvas: {
+  id: string;
+  ready: Promise<void>;
+  checkedFrames: boolean;
+  edited: boolean;
+} | null = null;
+let announceFirstCanvas: () => void;
+const firstCanvas = new Promise<void>((resolve) => {
+  announceFirstCanvas = resolve;
+});
+
+export const activatePresentationCanvas = (
+  canvasId: string,
+  frameIds: readonly string[],
+): Promise<void> => {
+  if (
+    activeCanvas?.id === canvasId &&
+    (activeCanvas.checkedFrames || !frameIds.length || activeCanvas.edited)
+  ) {
+    return activeCanvas.ready;
+  }
+
+  const pendingWrites = flushPresentationConfig();
+  const canvas = {
+    id: canvasId,
+    checkedFrames: frameIds.length > 0,
+    edited: false,
+    ready: pendingWrites
+      .then(() => loadPresentationConfig(canvasId, frameIds))
+      .then((config) => {
+        // Checking the activation, rather than just the ID, handles A → B → A.
+        if (activeCanvas === canvas) {
+          appJotaiStore.set(presentationConfigAtom, config);
+          appJotaiStore.set(presentationHydratedAtom, true);
+        }
+      }),
+  };
+  activeCanvas = canvas;
+  appJotaiStore.set(presentationHydratedAtom, false);
+  appJotaiStore.set(presentationCanvasIdAtom, canvasId);
+  appJotaiStore.set(presentationConfigAtom, createDefaultPresentationConfig());
+  announceFirstCanvas();
+  return canvas.ready;
+};
+
+export const hydratePresentationConfig = async (): Promise<void> => {
+  await firstCanvas;
+  let requested;
+  do {
+    requested = activeCanvas!;
+    await requested.ready;
+  } while (requested !== activeCanvas);
+};
 
 export const persistPresentationConfig = (next: PresentationConfig): void => {
-  if (currentConfig() !== next) {
+  if (
+    activeCanvas &&
+    appJotaiStore.get(presentationHydratedAtom) &&
+    currentConfig() !== next
+  ) {
+    activeCanvas.edited = true;
+    const { id } = activeCanvas;
+    scheduleSave(id, next);
     appJotaiStore.set(presentationConfigAtom, next);
-    scheduleSave(next);
   }
 };
 
@@ -325,6 +384,7 @@ export const exportSlidesHandout = async (
   api: ExcalidrawImperativeAPI,
   slides: readonly ResolvedSlide[],
   ownerWin?: Window | null,
+  includeSpeakerNotes = false,
 ): Promise<void> => {
   const win =
     ownerWin?.document.defaultView ??
@@ -350,7 +410,9 @@ export const exportSlidesHandout = async (
       popup.document.title = "Preparing presentation handout";
     }
     const doc = win.document.implementation.createHTMLDocument(
-      "Presentation handout",
+      includeSpeakerNotes
+        ? "Presentation handout with speaker notes"
+        : "Presentation handout",
     );
     doc.documentElement.lang = "en";
     const charset = doc.createElement("meta");
@@ -378,9 +440,12 @@ export const exportSlidesHandout = async (
         win.document,
       );
       image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-      const notes = doc.createElement("p");
-      notes.textContent = slide.notes;
-      section.append(title, image, notes);
+      section.append(title, image);
+      if (includeSpeakerNotes && slide.notes.trim()) {
+        const notes = doc.createElement("p");
+        notes.textContent = slide.notes;
+        section.append(notes);
+      }
       main.append(section);
     }
     if (popup && !popup.closed) {
@@ -397,7 +462,9 @@ export const exportSlidesHandout = async (
       const url = win.URL.createObjectURL(blob);
       const link = win.document.createElement("a");
       link.href = url;
-      link.download = "presentation-handout.html";
+      link.download = includeSpeakerNotes
+        ? "presentation-handout-with-notes.html"
+        : "presentation-handout.html";
       win.document.body.append(link);
       try {
         link.click();

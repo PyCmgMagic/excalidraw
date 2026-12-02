@@ -100,7 +100,7 @@ export const toggleThreadResolved = (
 ): CommentThread => ({
   ...thread,
   resolved: !thread.resolved,
-  updatedAt: now,
+  updatedAt: Math.max(thread.updatedAt + 1, now),
 });
 
 export const filterCommentThreads = (
@@ -137,10 +137,12 @@ export const getCommentStats = (threads: readonly CommentThread[]) => {
 export const serializeCommentsBundle = (
   threads: readonly CommentThread[],
   now = Date.now(),
+  sceneKey?: string,
 ) => {
   const bundle: CommentsExportBundle = {
     type: "excalidraw-comments",
     version: 1,
+    sceneKey,
     exportedAt: now,
     threads: [...threads],
   };
@@ -187,7 +189,9 @@ export const isCommentThread = (value: unknown): value is CommentThread =>
 
 export const parseCommentsBundle = (
   rawJson: string,
-): { ok: true; threads: CommentThread[] } | { ok: false; error: string } => {
+):
+  | { ok: true; threads: CommentThread[]; sceneKey?: string }
+  | { ok: false; error: string } => {
   try {
     const bundle: unknown = JSON.parse(rawJson);
     if (!isRecord(bundle) || bundle.type !== "excalidraw-comments") {
@@ -198,12 +202,17 @@ export const parseCommentsBundle = (
     }
     if (
       !isTimestamp(bundle.exportedAt) ||
+      (bundle.sceneKey !== undefined && !hasText(bundle.sceneKey)) ||
       !Array.isArray(bundle.threads) ||
       !bundle.threads.every(isCommentThread)
     ) {
       return { ok: false, error: "The comments file contains invalid data." };
     }
-    return { ok: true, threads: bundle.threads };
+    return {
+      ok: true,
+      threads: bundle.threads,
+      ...(hasText(bundle.sceneKey) && { sceneKey: bundle.sceneKey }),
+    };
   } catch {
     return { ok: false, error: "The comments file contains invalid JSON." };
   }
