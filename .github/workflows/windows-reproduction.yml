@@ -33,7 +33,7 @@ jobs:
           pnpm start > "$log" 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
-          url=http://localhost:3000/
+          url=http://localhost:3001/
           status=$(curl --silent --retry 45 --retry-delay 2 --retry-connrefused \
             --max-time 5 --output /dev/null --write-out '%{http_code}' "$url") || { cat "$log"; exit 1; }
           echo "$url HTTP $status"

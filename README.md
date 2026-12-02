@@ -62,7 +62,7 @@ cd excalidraw
 # 2. 安装依赖
 pnpm install
 
-# 3. 启动本地开发服务器（默认访问 http://localhost:3000）
+# 3. 启动本地开发服务器（默认访问 http://localhost:3001）
 pnpm start
 ```
 
