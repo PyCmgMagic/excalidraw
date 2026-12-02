@@ -82,7 +82,7 @@ flowchart TB
 
 ## 3. 核心数据模型与持久化策略
 
-原生文件只携带画布标识。批注内容、播放顺序、隐藏页和演讲备注按该标识保存在当前浏览器的 IndexedDB。首次打开缺少标识的旧文件时，用文件名与文件内容计算标识；通过本版本保存后，文件改名仍保留标识。旧版全局数据按匹配的元素和 Frame 迁移，旧坐标图钉归入升级前的本地草稿。
+原生文件默认携带画布标识。用户在保存时勾选批注后，文件也会携带该画布的审阅线程；打开时按线程 ID、更新时间和回复 ID 合并，原版 Excalidraw 会忽略这段扩展数据。批注内容、播放顺序、隐藏页和演讲备注按该标识保存在当前浏览器的 IndexedDB。首次打开缺少标识的旧文件时，用文件名与文件内容计算标识；通过本版本保存后，文件改名仍保留标识。旧版全局数据按匹配的元素和 Frame 迁移，旧坐标图钉归入升级前的本地草稿。
 
 1. **演示配置（`excalidraw-presentation-db` / `presentation-store`）**
    - `PresentationConfig`：维护 `aspectRatio`（`16:9` / `4:3`）、`slideOrder`（自定义播放顺序）及 `slidesById`（每页 `hidden` 与 `notes` 备注）。
@@ -121,7 +121,7 @@ flowchart TB
 | 演示模块单元测试 | `pnpm vitest run excalidraw-app/presentation/slideUtils.test.ts` | **34 / 34 通过** |
 | 批注模块单元测试 | `pnpm vitest run excalidraw-app/comments/commentUtils.test.ts` | **47 / 47 通过** |
 | 画布标识持久化测试 | `pnpm vitest run excalidraw-app/presentation/canvasPersistence.test.ts excalidraw-app/comments/sceneComments.test.ts` | **6 / 6 通过** |
-| 集成测试 + 全部现有 App 测试 | `pnpm vitest run excalidraw-app/tests/` | **12 / 12 通过**（含功能集成与界面文案检查） |
+| 集成测试 + 全部现有 App 测试 | `pnpm vitest run excalidraw-app/tests/` | 覆盖演示双窗联动、批注跨浏览器文件交接及界面文案检查 |
 | 上游核心包回归 | `pnpm vitest run packages/` | **155 个测试文件全部通过**（2959 项通过，47 项跳过，1 项 todo；与上游基线一致，无失败） |
 | 全仓库 TypeScript 类型检查 | `pnpm test:typecheck` (`tsc`) | **0 错误通过** |
 | ESLint 与 Prettier 规范检查 | `eslint --max-warnings=0` + `prettier --check` | **0 警告通过** |
