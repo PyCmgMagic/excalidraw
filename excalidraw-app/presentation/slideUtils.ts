@@ -129,6 +129,19 @@ export const reorderSlideOrder = (
   return order;
 };
 
+const navigationKeys = new Map<string, number | "first" | "last">([
+  ["arrowright", 1],
+  [" ", 1],
+  ["pagedown", 1],
+  ["arrowleft", -1],
+  ["pageup", -1],
+  ["home", "first"],
+  ["end", "last"],
+]);
+
+export const getSlideStepForKey = (key: string) =>
+  navigationKeys.get(key.toLowerCase());
+
 export const getTargetSlideByStep = (
   activeSlides: readonly ResolvedSlide[],
   currentFrameId: string | null,

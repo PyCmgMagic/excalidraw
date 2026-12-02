@@ -802,6 +802,7 @@
     "mmb": "Scroll wheel"
   },
   "presentation": {
+    "lastSlide": "This is the last slide.",
     "presenterView": "Presenter view",
     "presentationEnded": "Presentation ended",
     "presenterBlocked": "Allow pop-ups for this site to open presenter view.",

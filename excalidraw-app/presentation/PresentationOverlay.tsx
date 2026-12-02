@@ -39,6 +39,7 @@ import {
 import {
   formatElapsedTime,
   getActiveSlides,
+  getSlideStepForKey,
   getTargetSlideByStep,
   resolveSlides,
 } from "./slideUtils";
@@ -85,7 +86,8 @@ const PresentationHUD = ({
 }) => {
   const { t, langCode } = useI18n();
   const root = useRef<HTMLDivElement>(null);
-  const presenter = usePresenterWindow();
+  const { target: presenterTarget, open: showPresenterWindow } =
+    usePresenterWindow();
   const overview = useRef<HTMLDialogElement>(null);
   const notesId = useId();
   const overviewId = useId();
@@ -143,9 +145,9 @@ const PresentationHUD = ({
     [slides, goTo],
   );
 
-  const openPresenter = () => {
+  const openPresenter = useCallback(() => {
     const doc = root.current?.ownerDocument;
-    if (doc && presenter.open(doc)) {
+    if (doc && showPresenterWindow(doc)) {
       if (appJotaiStore.get(presentationSessionAtom).showNotes) {
         togglePanel("showNotes");
       }
@@ -155,7 +157,7 @@ const PresentationHUD = ({
         duration: 5000,
       });
     }
-  };
+  }, [api, showPresenterWindow, t]);
 
   // A collaborative edit can hide or delete the frame during playback.
   useEffect(() => {
@@ -253,19 +255,11 @@ const PresentationHUD = ({
       ) {
         return;
       }
-      const movements: Record<string, number | "first" | "last"> = {
-        arrowright: 1,
-        " ": 1,
-        pagedown: 1,
-        arrowleft: -1,
-        pageup: -1,
-        home: "first",
-        end: "last",
-      };
-      if (Object.hasOwn(movements, key)) {
-        step(movements[key]);
+      const navigation = getSlideStepForKey(key);
+      if (navigation !== undefined) {
+        step(navigation);
       } else {
-        if (!["escape", "n", "g", "l", "f"].includes(key)) {
+        if (!["escape", "n", "g", "l", "f", "p"].includes(key)) {
           return;
         }
         if (!event.repeat) {
@@ -277,8 +271,15 @@ const PresentationHUD = ({
                 exitPresentation(api, doc);
               }
               break;
+            case "p":
+              openPresenter();
+              break;
             case "n":
-              togglePanel("showNotes");
+              if (presenterTarget) {
+                presenterTarget.win.focus();
+              } else {
+                togglePanel("showNotes");
+              }
               break;
             case "g":
               togglePanel("showOverview");
@@ -298,7 +299,7 @@ const PresentationHUD = ({
     // Capture before the editor handles the same shortcuts on its container.
     win.addEventListener("keydown", onKey, true);
     return () => win.removeEventListener("keydown", onKey, true);
-  }, [api, step, toggleFullscreen]);
+  }, [api, step, toggleFullscreen, openPresenter, presenterTarget]);
 
   useLayoutEffect(() => {
     const dialog = overview.current;
@@ -387,11 +388,16 @@ const PresentationHUD = ({
             <button
               type="button"
               aria-label={t("presentation.presenterView")}
-              title={t("presentation.presenterView")}
-              aria-pressed={!!presenter.target}
+              title={t("presentation.shortcut", {
+                action: t("presentation.presenterView"),
+                shortcut: "P",
+              })}
+              aria-keyshortcuts="P"
+              aria-pressed={!!presenterTarget}
               onClick={openPresenter}
             >
               {presentationIcon}
+              <kbd aria-hidden="true">P</kbd>
             </button>
             <button
               type="button"
@@ -412,6 +418,7 @@ const PresentationHUD = ({
                 action: t("presentation.notes"),
                 shortcut: "N",
               })}
+              disabled={!!presenterTarget}
               aria-expanded={session.showNotes}
               aria-controls={notesId}
               onClick={() => togglePanel("showNotes")}
@@ -467,9 +474,11 @@ const PresentationHUD = ({
           </div>
         </div>
       </div>
-      {presenter.target && slide && (
+      {presenterTarget && slide && (
         <PresenterWindow
-          target={presenter.target}
+          target={presenterTarget}
+          api={api}
+          nextSlide={slides[number]}
           slide={slide}
           total={slides.length}
           timer={<ElapsedTimer startedAt={session.startedAt} />}
