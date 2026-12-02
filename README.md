@@ -1,3 +1,96 @@
+# Excalidraw 开源改进版：Open Presentation & Canvas Review
+
+> **协同码力实践挑战 · 赛道二（开源改进项目）参赛作品**
+>
+> 本仓库基于开源虚拟白板项目 [excalidraw/excalidraw](https://github.com/excalidraw/excalidraw)（MIT 许可证，基准提交 `30a4c631a5e4ffc1c1f9dab6a54b6dca495bc676`）进行二次开发与功能增强。原版项目说明完整保留在本文档下半部分。
+
+## 1. 项目简介
+
+开源版 Excalidraw 是极受欢迎的手绘风格白板工具，但在其 Web 应用的右侧边栏中，**演示模式（Presentation）** 与 **画布批注（Comments）** 两个官方入口仅展示商业版 Excalidraw+ 的付费试用推广图，无法直接在开源本地环境中使用。
+
+本作品以 **纯前端、零后端依赖、Local-First、不破坏 `.excalidraw` 原生文件兼容性** 为原则，将上述两项商业占位功能完整开源落地，打造开箱即用的 **「Frame 幻灯片演示 + 画布审阅批注」** 工作流闭环。
+
+## 2. 增量贡献说明（Before vs After）
+
+| 功能模块 | 上游开源原版（`30a4c631`） | 本队增量贡献（改进后） | 核心代码位置 |
+| --- | --- | --- | --- |
+| **Frame 幻灯片演示模式** | 点击侧栏 `presentation` 仅展示 Excalidraw+ 14 天试用广告 | 自动识别画布 Frame 生成缓存 SVG 缩略图列表；一键创建 `16:9` / `4:3` 标准幻灯片；拖拽与按钮排序；跳过指定页；每页演讲者备注（IndexedDB 持久化）；沉浸式全屏演播（平滑镜头缩放锁定、键盘翻页、计时器、激光笔联动、备注浮窗、总览网格、退出无损恢复视口）；多页讲义打印 / 独立 HTML 导出 | `excalidraw-app/presentation/` |
+| **本地画布批注审阅系统** | 点击侧栏 `comments` 仅展示 Excalidraw+ 14 天试用广告 | 支持**绑定元素**（随元素拖动实时跟随、元素删除后优雅降级提示）与**画布任意坐标插针**两种锚定方式；基于 `requestAnimationFrame` 的 60fps 视口跟随图钉浮标；多轮回复、解决/重开状态切换、按状态及选中元素筛选；点击批注平滑居中定位；审阅包 JSON 严格校验与导入导出 | `excalidraw-app/comments/` |
+| **应用与命令面板融合** | 无演示与批注快捷指令 | 替换 `AppSidebar` 商业占位；挂载隔离渲染覆盖层（演播期间自动隐藏图钉并退出插针，互不干扰）；在 `CommandPalette`（`Ctrl/Cmd+K`）新增 4 条支持中英文搜索的快捷指令；修复命令面板与插针模式 `Esc` 按键优先级冲突 | `excalidraw-app/components/AppSidebar.tsx`、`excalidraw-app/App.tsx` |
+| **自动化测试与工程文档** | 无对应测试 | 新增 **84 项**功能单元测试与组件集成测试（连同既有 App 测试共 **91 项全部通过**），配套架构开发文档 [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md) | `excalidraw-app/presentation/slideUtils.test.ts`、`excalidraw-app/comments/commentUtils.test.ts`、`excalidraw-app/tests/openFeatures.test.tsx` |
+
+## 3. 使用方式
+
+1. **演示模式闭环**：
+   - 点击画布右侧边栏顶部的 **Presentation（演示）** 图标（或按 `Ctrl/Cmd+K` 搜索 `New 16:9 slide frame` / `新建幻灯片`）。
+   - 点击 **New Slide** 快速生成 `16:9` 或 `4:3` 标准 Frame，并在其中绘制内容。
+   - 在侧栏拖拽调整播放顺序、勾选隐藏跳过某页、填写每页演讲者备注，或点击 **Export Handout** 导出多页讲义。
+   - 点击 **Start Presentation** 进入演播模式：支持 `← / → / Space / Home / End` 翻页、`N` 开关备注、`L` 开关激光笔、`G` 打开总览网格、`F` 切换浏览器全屏、`Esc` 退出并恢复原画布视口。
+2. **画布批注审阅闭环**：
+   - 点击右侧边栏 **Comments（批注）** 图标，可修改本地审阅者昵称。
+   - **元素批注**：选中画布上任意图形，点击 **Comment Selected** 撰写并发布，拖动该图形时图钉将实时跟随。
+   - **画布插针**：点击 **Pin on Canvas**（或命令面板 `Place comment pin`），在画布任意位置落点添加批注。
+   - 在侧栏或画布图钉气泡中回复、切换 **Resolve / Reopen**、按状态筛选，或使用 **Export / Import** 导出导入 `.json` 审阅包。
+
+## 4. 技术栈
+
+- **前端框架与语言**：React 19、TypeScript 5.9（严格模式）、Vite 5、SCSS
+- **状态与本地持久化**：Jotai（复用 `appJotaiStore`）、IndexedDB（复用 `idb-keyval`，不新增任何第三方依赖）
+- **核心图形与视口能力**：复用 `@excalidraw/excalidraw`、`@excalidraw/element`、`@excalidraw/common`
+- **质量保障**：Vitest 3 + React Testing Library、ESLint、Prettier、Playwright Chromium 端到端验证
+
+## 5. 运行环境与启动步骤
+
+### 环境要求
+
+- **Node.js**：`>= 22.13.0`（Windows 环境下**强烈推荐 Node 22.x LTS，如 `v22.14.0`**，以规避部分 Node 24 版本在 Windows 下执行 pnpm v11 并发解包时的兼容性问题）
+- **pnpm**：`>= 11.0.0`（仓库锁定 `pnpm@11.28.12`）
+
+### 本地启动（零后端依赖，开箱即用）
+
+```bash
+# 1. 克隆仓库
+git clone https://github.com/PyCmgMagic/excalidraw.git
+cd excalidraw
+
+# 2. 安装依赖
+pnpm install
+
+# 3. 启动本地开发服务器（默认访问 http://localhost:3000）
+pnpm start
+```
+
+### 验证测试与生产构建
+
+```bash
+# TypeScript 全仓库类型检查
+pnpm test:typecheck
+
+# 运行本队新增单测、集成测试及全部既有 App 测试
+pnpm vitest run excalidraw-app/presentation/slideUtils.test.ts excalidraw-app/comments/commentUtils.test.ts excalidraw-app/tests/openFeatures.test.tsx excalidraw-app/tests/appRoutes.test.ts excalidraw-app/tests/LanguageList.test.tsx excalidraw-app/tests/MobileMenu.test.tsx excalidraw-app/tests/firebase.test.ts excalidraw-app/tests/collab.test.tsx
+
+# 生产构建
+pnpm build
+```
+
+更多架构图、数据模型、关键技术难点与测试报告详见开发文档：[docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)。
+
+## 6. 原始项目来源、第三方资源与许可证声明
+
+- **原始开源项目**：[excalidraw/excalidraw](https://github.com/excalidraw/excalidraw)（基准分支 `master`，基准提交 `30a4c631a5e4ffc1c1f9dab6a54b6dca495bc676`）
+- **开源许可证**：本项目延续并严格遵守上游 **MIT License**，完整许可证文本见 [LICENSE](./LICENSE)。
+- **第三方依赖**：本队改进功能全部复用上游已声明依赖（React、Jotai、idb-keyval、nanoid、clsx 等），**未引入额外第三方源码、模型或数据集**，不存在知识产权侵权风险。
+
+## 7. AI 工具使用声明（独立声明）
+
+- **所用 AI 工具**：
+  - **Antigravity**：用于需求与评分标准拆解、Excalidraw 源码架构调研、模块接口契约设计、代码审查（Code Review）、环境排障与开发文档整理。
+  - **OpenAI Codex CLI（`v0.173.0`，模型 `gpt-6.2-astra`）**：用于按架构契约并行编写演示模式与批注审阅模块代码、Vitest 单元测试、应用集成及 Chromium 端到端回归自检。
+- **使用环节**：上游代码分析、模块设计与类型契约制定、组件与工具函数编码、单元测试与浏览器自检、Bug 定位（如命令面板与插针模式 `Esc` 冲突修复）及文档编写。
+- **人机协作方式**：由参赛者主导核心产品选题、双赛道隔离策略、架构边界决策（零修改 `packages/*`、独立 IndexedDB 兼容原版格式）、分阶段验收标准与 Git 提交推送节奏；AI 工具在明确的文件白名单与契约约束下执行实质性开发、测试与回归校验，所有关键改动均经审查与实际运行验证后合入。
+
+---
+
 <p align="center">
   <a href="https://excalidraw.com" target="_blank" rel="noopener">
     <picture>
