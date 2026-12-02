@@ -329,6 +329,7 @@ export const CommentPinsOverlay = ({
         event.key === "Escape" &&
         !closing &&
         !event.isComposing &&
+        !api?.getAppState().openDialog &&
         (placing || event.composedPath().includes(container))
       ) {
         event.preventDefault();

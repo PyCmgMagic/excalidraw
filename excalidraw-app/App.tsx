@@ -42,6 +42,8 @@ import {
   ExcalLogo,
   usersIcon,
   exportToPlus,
+  messageCircleIcon,
+  presentationIcon,
   share,
   youtubeIcon,
 } from "@excalidraw/excalidraw/components/icons";
@@ -148,6 +150,21 @@ import "./index.scss";
 
 import { ExcalidrawPlusPromoBanner } from "./components/ExcalidrawPlusPromoBanner";
 import { AppSidebar } from "./components/AppSidebar";
+import { CommentPinsOverlay } from "./comments/CommentPinsOverlay";
+import {
+  activeCommentIdAtom,
+  isPlacingCommentAtom,
+  pendingDraftAnchorAtom,
+  showCommentPinsAtom,
+} from "./comments/commentsState";
+import { PresentationOverlay } from "./presentation/PresentationOverlay";
+import {
+  createSlideFrame,
+  exitPresentation,
+  hydratePresentationConfig,
+  presentationSessionAtom,
+  startPresentation,
+} from "./presentation/presentationState";
 
 import type { CollabAPI } from "./collab/Collab";
 
@@ -372,8 +389,32 @@ const initializeScene = async (opts: {
   return { scene: null, isExternalScene: false };
 };
 
+const AppFeatureOverlays = () => {
+  const { active } = useAtomValue(presentationSessionAtom, {
+    store: appJotaiStore,
+  });
+
+  useEffect(() => {
+    if (active) {
+      appJotaiStore.set(isPlacingCommentAtom, false);
+    }
+  }, [active]);
+
+  return (
+    <>
+      <PresentationOverlay />
+      <CommentPinsOverlay hidden={active} />
+    </>
+  );
+};
+
 const ExcalidrawWrapper = () => {
   const excalidrawAPI = useExcalidrawAPI();
+  const appRoot = useRef<HTMLDivElement>(null);
+  const shouldAnimateViewport = () =>
+    !appRoot.current?.ownerDocument.defaultView?.matchMedia?.(
+      "(prefers-reduced-motion: reduce)",
+    ).matches;
 
   const [errorMessage, setErrorMessage] = useState("");
   const isCollabDisabled = isRunningInIframe();
@@ -955,6 +996,7 @@ const ExcalidrawWrapper = () => {
 
   return (
     <div
+      ref={appRoot}
       style={{ height: "100%" }}
       className={clsx("excalidraw-app", {
         "is-collaborating": isCollaborating,
@@ -1117,6 +1159,7 @@ const ExcalidrawWrapper = () => {
         />
 
         <AppSidebar />
+        <AppFeatureOverlays />
 
         {errorMessage && (
           <ErrorDialog onClose={() => setErrorMessage("")}>
@@ -1126,6 +1169,102 @@ const ExcalidrawWrapper = () => {
 
         <CommandPalette
           customCommandPaletteItems={[
+            {
+              label: "Start presentation",
+              category: DEFAULT_CATEGORIES.app,
+              icon: presentationIcon,
+              predicate: () => !!excalidrawAPI,
+              keywords: [
+                "presentation",
+                "slides",
+                "play",
+                "deck",
+                "frame",
+                "演示",
+                "幻灯片",
+              ],
+              perform: async () => {
+                await hydratePresentationConfig();
+                if (excalidrawAPI && !excalidrawAPI.isDestroyed) {
+                  startPresentation(
+                    excalidrawAPI,
+                    undefined,
+                    shouldAnimateViewport(),
+                  );
+                }
+              },
+            },
+            {
+              label: "New 16:9 slide frame",
+              category: DEFAULT_CATEGORIES.app,
+              icon: presentationIcon,
+              predicate: () => !!excalidrawAPI,
+              keywords: [
+                "slide",
+                "frame",
+                "presentation",
+                "16:9",
+                "新建幻灯片",
+              ],
+              perform: async () => {
+                await hydratePresentationConfig();
+                if (excalidrawAPI && !excalidrawAPI.isDestroyed) {
+                  createSlideFrame(
+                    excalidrawAPI,
+                    "16:9",
+                    shouldAnimateViewport(),
+                  );
+                }
+              },
+            },
+            {
+              label: "Place comment pin",
+              category: DEFAULT_CATEGORIES.app,
+              icon: messageCircleIcon,
+              predicate: () => !!excalidrawAPI,
+              keywords: [
+                "comment",
+                "review",
+                "pin",
+                "annotate",
+                "批注",
+                "评论",
+              ],
+              perform: () => {
+                if (!excalidrawAPI) {
+                  return;
+                }
+                if (appJotaiStore.get(presentationSessionAtom).active) {
+                  exitPresentation(
+                    excalidrawAPI,
+                    appRoot.current?.ownerDocument,
+                  );
+                }
+                appJotaiStore.set(showCommentPinsAtom, true);
+                appJotaiStore.set(activeCommentIdAtom, null);
+                appJotaiStore.set(pendingDraftAnchorAtom, null);
+                appJotaiStore.set(isPlacingCommentAtom, true);
+              },
+            },
+            {
+              label: "Toggle comment pins",
+              category: DEFAULT_CATEGORIES.app,
+              icon: messageCircleIcon,
+              predicate: () => !!excalidrawAPI,
+              keywords: ["comment", "pins", "hide", "show", "批注", "图钉"],
+              perform: () => {
+                if (excalidrawAPI) {
+                  const visible = !appJotaiStore.get(showCommentPinsAtom);
+                  appJotaiStore.set(showCommentPinsAtom, visible);
+                  excalidrawAPI.setToast({
+                    message: visible
+                      ? "Comment pins shown"
+                      : "Comment pins hidden",
+                    duration: 2000,
+                  });
+                }
+              },
+            },
             {
               label: t("labels.liveCollaboration"),
               category: DEFAULT_CATEGORIES.app,
