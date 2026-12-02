@@ -731,7 +731,8 @@ const ExcalidrawWrapper = () => {
       }
     }, SYNC_BROWSER_TABS_TIMEOUT);
 
-    const onUnload = () => {
+    const ownerWindow = appRoot.current?.ownerDocument.defaultView;
+    const onPageHide = () => {
       LocalData.flushSave();
       void flushPresentationConfig();
     };
@@ -750,13 +751,13 @@ const ExcalidrawWrapper = () => {
     };
 
     window.addEventListener(EVENT.HASHCHANGE, onHashChange, false);
-    window.addEventListener(EVENT.UNLOAD, onUnload, false);
+    ownerWindow?.addEventListener(EVENT.PAGE_HIDE, onPageHide, false);
     window.addEventListener(EVENT.BLUR, visibilityChange, false);
     document.addEventListener(EVENT.VISIBILITY_CHANGE, visibilityChange, false);
     window.addEventListener(EVENT.FOCUS, visibilityChange, false);
     return () => {
       window.removeEventListener(EVENT.HASHCHANGE, onHashChange, false);
-      window.removeEventListener(EVENT.UNLOAD, onUnload, false);
+      ownerWindow?.removeEventListener(EVENT.PAGE_HIDE, onPageHide, false);
       window.removeEventListener(EVENT.BLUR, visibilityChange, false);
       window.removeEventListener(EVENT.FOCUS, visibilityChange, false);
       document.removeEventListener(
@@ -1200,7 +1201,10 @@ const ExcalidrawWrapper = () => {
           />
         )}
         {excalidrawAPI && !isCollabDisabled && (
-          <Collab excalidrawAPI={excalidrawAPI} />
+          <Collab
+            excalidrawAPI={excalidrawAPI}
+            ownerWindow={appRoot.current?.ownerDocument.defaultView}
+          />
         )}
 
         <ShareDialog

@@ -3189,10 +3189,6 @@ class App extends React.Component<AppProps, AppState> {
     });
   });
 
-  private onUnload = () => {
-    this.onBlur();
-  };
-
   private disableEvent: EventListener = (event) => {
     event.preventDefault();
   };
@@ -4178,7 +4174,7 @@ class App extends React.Component<AppProps, AppState> {
         passive: false,
       }),
       addEventListener(this.ownerWindow, EVENT.RESIZE, this.onResize, false),
-      addEventListener(this.ownerWindow, EVENT.UNLOAD, this.onUnload, false),
+      addEventListener(this.ownerWindow, EVENT.PAGE_HIDE, this.onBlur, false),
       addEventListener(this.ownerWindow, EVENT.BLUR, this.onBlur, false),
       addEventListener(
         this.excalidrawContainerRef.current,

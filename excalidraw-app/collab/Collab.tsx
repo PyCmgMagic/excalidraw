@@ -130,6 +130,7 @@ export interface CollabAPI {
 }
 
 interface CollabProps {
+  ownerWindow: Window | null | undefined;
   excalidrawAPI: ExcalidrawImperativeAPI;
 }
 
@@ -215,7 +216,7 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     window.addEventListener(EVENT.BEFORE_UNLOAD, this.beforeUnload);
     window.addEventListener("online", this.onOfflineStatusChange);
     window.addEventListener("offline", this.onOfflineStatusChange);
-    window.addEventListener(EVENT.UNLOAD, this.onUnload);
+    this.props.ownerWindow?.addEventListener(EVENT.PAGE_HIDE, this.onPageHide);
 
     const unsubOnUserFollow = this.excalidrawAPI.onUserFollow((payload) => {
       this.setUserToFollow(
@@ -276,7 +277,10 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     window.removeEventListener("offline", this.onOfflineStatusChange);
     this.onOfflineStatusChange.cancel();
     window.removeEventListener(EVENT.BEFORE_UNLOAD, this.beforeUnload);
-    window.removeEventListener(EVENT.UNLOAD, this.onUnload);
+    this.props.ownerWindow?.removeEventListener(
+      EVENT.PAGE_HIDE,
+      this.onPageHide,
+    );
     window.removeEventListener(EVENT.POINTER_MOVE, this.onPointerMove);
     window.removeEventListener(
       EVENT.VISIBILITY_CHANGE,
@@ -299,8 +303,10 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     appJotaiStore.set(isCollaboratingAtom, isCollaborating);
   };
 
-  private onUnload = () => {
-    this.destroySocketClient({ isUnload: true });
+  private onPageHide = (event: PageTransitionEvent) => {
+    if (!event.persisted) {
+      this.destroySocketClient({ isUnload: true });
+    }
   };
 
   private beforeUnload = withBatchedUpdates((event: BeforeUnloadEvent) => {
