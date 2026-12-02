@@ -10789,6 +10789,14 @@ class App extends React.Component<AppProps, AppState> {
             });
             return;
           }
+          try {
+            if ((await this.props.onBeforeSceneLoad?.(scene)) === false) {
+              return;
+            }
+          } catch (error: any) {
+            this.setState({ isLoading: false, errorMessage: error.message });
+            return;
+          }
           this.syncActionResult({
             ...scene,
             appState: {
@@ -10940,6 +10948,9 @@ class App extends React.Component<AppProps, AppState> {
             retainSeed: true,
             preserveFrameChildrenOrder: true,
           });
+          return;
+        }
+        if ((await this.props.onBeforeSceneLoad?.(ret.data)) === false) {
           return;
         }
         // restore the fractional indices by mutating elements

@@ -131,6 +131,8 @@ export interface CollabAPI {
 
 interface CollabProps {
   excalidrawAPI: ExcalidrawImperativeAPI;
+  onBeforeStartCollaboration?: () => Promise<void>;
+  onAfterStopCollaboration?: (keepRemoteState: boolean) => Promise<void>;
 }
 
 class Collab extends PureComponent<CollabProps, CollabState> {
@@ -369,7 +371,17 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     }
   };
 
-  stopCollaboration = (keepRemoteState = true) => {
+  stopCollaboration = async (keepRemoteState = true) => {
+    if (
+      keepRemoteState &&
+      !window.confirm(
+        this.props.onAfterStopCollaboration
+          ? "Leave this collaboration session? Its drawing will be saved as a new local project. Your previous local project will be kept."
+          : t("alerts.collabStopOverridePrompt"),
+      )
+    ) {
+      return false;
+    }
     this.queueBroadcastAllElements.cancel();
     this.queueSaveToFirebase.cancel();
     this.loadImageFiles.cancel();
@@ -391,7 +403,7 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     if (!keepRemoteState) {
       LocalData.fileStorage.reset();
       this.destroySocketClient();
-    } else if (window.confirm(t("alerts.collabStopOverridePrompt"))) {
+    } else {
       // hack to ensure that we prefer we disregard any new browser state
       // that could have been saved in other tabs while we were collaborating
       resetBrowserStateVersions();
@@ -414,6 +426,19 @@ class Collab extends PureComponent<CollabProps, CollabState> {
         elements,
         captureUpdate: CaptureUpdateAction.NEVER,
       });
+    }
+    try {
+      // Disconnect before restoring a local canvas so it cannot be broadcast
+      // into the room. The host keeps autosave suspended until this completes.
+      await this.props.onAfterStopCollaboration?.(keepRemoteState);
+      return true;
+    } catch (error) {
+      this.setErrorDialog(
+        error instanceof Error
+          ? error.message
+          : "Could not save the collaboration drawing locally.",
+      );
+      return false;
     }
   };
 
@@ -499,6 +524,17 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       return null;
     }
 
+    try {
+      await this.props.onBeforeStartCollaboration?.();
+    } catch (error) {
+      this.setErrorDialog(
+        error instanceof Error
+          ? error.message
+          : "Save the current project before starting collaboration.",
+      );
+      return null;
+    }
+
     let roomId;
     let roomKey;
 
@@ -522,10 +558,6 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     this.setIsCollaborating(true);
     LocalData.pauseSave("collaboration");
 
-    const { default: socketIOClient } = await import(
-      /* webpackChunkName: "socketIoClient" */ "socket.io-client"
-    );
-
     const fallbackInitializationHandler = () => {
       this.initializeRoom({
         roomLinkData: existingRoomLinkData,
@@ -537,6 +569,9 @@ class Collab extends PureComponent<CollabProps, CollabState> {
     this.fallbackInitializationHandler = fallbackInitializationHandler;
 
     try {
+      const { default: socketIOClient } = await import(
+        /* webpackChunkName: "socketIoClient" */ "socket.io-client"
+      );
       this.portal.socket = this.portal.open(
         socketIOClient(import.meta.env.VITE_APP_WS_SERVER_URL, {
           transports: ["websocket", "polling"],
@@ -548,6 +583,8 @@ class Collab extends PureComponent<CollabProps, CollabState> {
       this.portal.socket.once("connect_error", fallbackInitializationHandler);
     } catch (error: any) {
       console.error(error);
+      this.destroySocketClient();
+      await this.props.onAfterStopCollaboration?.(false);
       this.setErrorDialog(error.message);
       return null;
     }

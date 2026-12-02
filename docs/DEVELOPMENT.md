@@ -1,144 +1,189 @@
-# Excalidraw 开源改进开发文档：Open Presentation & Canvas Review
+# Excalidraw 本地项目与审阅开发文档
 
-> 本文档为「协同码力实践挑战 · 赛道二（开源改进项目）」配套开发文档，系统记录本队基于上游 [excalidraw/excalidraw](https://github.com/excalidraw/excalidraw)（基准提交 `30a4c631a5e4ffc1c1f9dab6a54b6dca495bc676`，MIT 协议）进行二次开发的架构设计、数据模型、关键技术实现、测试回归结果与人机协同工程记录。
+本项目参加“协同码力实践挑战”赛道二。上游为 [excalidraw/excalidraw](https://github.com/excalidraw/excalidraw)，基准提交 `30a4c631a5e4ffc1c1f9dab6a54b6dca495bc676`，保留 MIT 许可证。运行方式与用户入口见[README](../README.md)。
 
----
+## 1. 范围与已实现行为
 
-## 1. 问题背景与增量定位
+前一阶段实现 Frame 演示及本地画布批注。本轮继续解决附加数据分别存储、移交画布时材料不完整，以及页面与审阅线程难以关联的问题：
 
-在开源版 Excalidraw 的 Web 应用（`excalidraw-app`）中，右侧边栏 `AppSidebar` 虽然内置了 **演示模式（`presentation`）** 与 **画布批注（`comments`）** 两个官方入口标签页，但实际点击后仅展示商业版 Excalidraw+ 的「14 天免费试用」宣传图与外链按钮，开源本地部署用户无法使用这两项高频工作流。
+- 完整项目包同时携带图形、图片、演示配置及批注。
+- 按 `documentId` 隔离本地项目，提供命名、新建、打开、下载和最近项目切换。
+- 原生绘图文件导入通过可选 SDK 钩子衔接项目管理，保留标准文件序列化格式。
+- 批注按 Frame 归页，可组合状态筛选、定位下一未解决问题，并导出 HTML 审阅报告。
 
-本队在不引入后端服务、不新增任何第三方 npm 依赖、不破坏 `.excalidraw` 原生文件格式的前提下，将这两项能力以 **Local-First（纯前端本地持久化 + 可导入导出）** 架构完整开源落地：
+这些能力面向本地项目和离线审阅。未实现实时评论协作、多人独立画布修改合并、账号权限系统或通用版本快照。上游实时协作会话期间暂停本地项目切换流程；项目导入的旧内容副本保护不等同于版本历史。
 
-| 维度 | 上游开源原版（Before） | 本队改进版本（After） |
-| --- | --- | --- |
-| 侧边栏 `presentation` 标签 | Excalidraw+ 付费推广静态图 | 完整 Frame 幻灯片编排面板（自动发现、缩略图缓存、新建 16:9/4:3、拖拽/按钮排序、跳过控制、演讲者备注、多页讲义导出） |
-| 幻灯片演播体验 | 无 | 沉浸式全屏演播 HUD（平滑镜头过渡与视口锁定、键盘翻页、计时器、激光笔联动、演讲者备注浮窗、总览网格、退出无损恢复视口） |
-| 侧边栏 `comments` 标签 | Excalidraw+ 付费推广静态图 | 完整本地审阅线程面板（元素锚定 + 画布插针双模式、多轮回复、解决/重开、状态与选中元素筛选、审阅者昵称、JSON 审阅包导入导出） |
-| 画布批注交互 | 无 | 独立 60fps rAF 视口跟随图钉层（平移/缩放/元素拖动实时同步、元素删除优雅降级、演播态自动隐藏图钉与取消插针） |
-| 命令面板（`Cmd/Ctrl+K`） | 无演示与批注指令 | 新增 4 条原生命令面板指令（支持中英文关键字检索） |
+## 2. 模块与集成边界
 
----
+业务模块主要位于 `excalidraw-app`。本轮在 SDK 增加可选 `onBeforeSceneLoad` 回调，以便应用在原生 Open／场景替换拖放前保存和切换附加数据；核心绘图能力继续通过公开 API 使用，默认导入路径单独回归。
 
-## 2. 系统架构设计
-
-### 2.1 分层与隔离原则
-
-为保证对上游大型 Monorepo 的**最小侵入性**与**零回归风险**，所有新增业务逻辑完全隔离在 `excalidraw-app/presentation/` 与 `excalidraw-app/comments/` 两个独立目录内，**未修改 `packages/*` 下的任何核心编辑器源码**，仅通过上游公开的 `ExcalidrawImperativeAPI`、`useExcalidrawAPI()`、`exportScene`、`newFrameElement`、`sceneCoordsToViewportCoords` 等接口完成集成。
+| 模块 | 主要职责 |
+| --- | --- |
+| `presentation/` | Frame 编排、演示状态、讲义导出、按文档保存演示配置 |
+| `comments/` | 线程、回复、状态、插针、批注 JSON 交换、按文档保存线程 |
+| `review/frameReview.ts` | 纯函数归页、统计、页面筛选和下一未解决导航 |
+| `review/reviewState.ts` | 页筛选状态、退出演示并打开对应页审阅、切项目时重置筛选 |
+| `review/reviewReport.ts`、`exportReviewReport.ts` | HTML 报告构造、转义、SVG 渲染与文件下载 |
+| `projects/projectBundle.ts` | 项目包类型、校验、序列化和大小限制 |
+| `projects/documentContext.ts` | 当前文档 ID 与保存错误状态 |
+| `projects/projectStorage.ts` | IndexedDB 项目读写及最近项目列表 |
+| `projects/projectManager.ts` | 保存队列、迁移、切换、导入、下载与错误处理 |
+| `projects/ProjectsSidebar.tsx` | Projects 面板、可编辑项目名及 New／Open／Download 入口 |
+| `components/AppSidebar.tsx`、`components/AppMainMenu.tsx`、`App.tsx` | 侧栏及主菜单 Projects 入口、生命周期、命令面板、原生导入接管 |
+| `packages/excalidraw/types.ts`、`index.tsx`、`actions/actionExport.tsx`、`components/App.tsx` | 可选导入钩子的类型、传递及调用点 |
 
 ```mermaid
 flowchart TB
-    subgraph Upstream["上游核心库 packages/*（零侵入）"]
-        API["ExcalidrawImperativeAPI\nsetViewport / updateScene / onChange / onScrollChange"]
-        ELEM["@excalidraw/element\nisFrameLikeElement / newFrameElement / hashElementsVersion"]
-        EXP["exportScene({ type: 'svg' }) & 坐标转换 API"]
-    end
-
-    subgraph App["excalidraw-app 应用层"]
-        SIDEBAR["components/AppSidebar.tsx\n替换两个 Excalidraw+ 广告 Tab"]
-        APP["App.tsx\nAppFeatureOverlays + CommandPalette 4 条指令"]
-
-        subgraph Pres["excalidraw-app/presentation/"]
-            P_UTILS["slideUtils.ts (纯函数 + 34 单测)"]
-            P_STATE["presentationState.ts (Jotai) + storage.ts (IDB)"]
-            P_UI["PresentationSidebar + PresentationOverlay"]
-        end
-
-        subgraph Comm["excalidraw-app/comments/"]
-            C_UTILS["commentUtils.ts (纯函数 + 47 单测)"]
-            C_STATE["commentsState.ts (Jotai) + storage.ts (IDB)"]
-            C_UI["CommentsSidebar + CommentPinsOverlay"]
-        end
-    end
-
-    SIDEBAR --> P_UI
-    SIDEBAR --> C_UI
-    APP --> P_UI
-    APP --> C_UI
-    P_UI --> P_STATE --> P_UTILS
-    C_UI --> C_STATE --> C_UTILS
-    P_STATE --> API
-    P_STATE --> ELEM
-    P_STATE --> EXP
-    C_STATE --> API
-    C_UI --> EXP
+    UI["Projects / Presentation / Comments"] --> PM["ProjectManager"]
+    UI --> REVIEW["Frame 归页与报告"]
+    PM --> CTX["documentId"]
+    PM --> META["演示配置与批注状态"]
+    PM --> IDB["完整项目 IndexedDB"]
+    PM --> BUNDLE["项目包 JSON"]
+    PM --> API["Excalidraw API"]
+    NATIVE["原生 Open / 替换场景拖放"] --> HOOK["可选 onBeforeSceneLoad"]
+    HOOK --> PM
+    REVIEW --> META
+    REVIEW --> API
+    REVIEW --> HTML["HTML 审阅报告"]
 ```
 
-### 2.2 改动文件清单
+新增 DOM 与浏览器操作按仓库 `AGENTS.md` 从挂载节点派生 `ownerDocument`／`defaultView`。审阅跳转不增加视口动画；已有演示动效保留其减少动态效果处理。侧栏使用原生按钮、选择框、状态反馈和现有主题变量。
 
-| 类别 | 路径 | 职责说明 |
+## 3. 项目包与文件边界
+
+### 3.1 完整项目包
+
+`.excalidraw-project.json` 使用独立格式标识，不替换原生 `.excalidraw` 格式：
+
+```ts
+type ProjectBundle = {
+  type: "excalidraw-project";
+  version: 1;
+  documentId: string;
+  name: string;
+  exportedAt: number;
+  scene: {
+    elements: readonly ExcalidrawElement[];
+    appState: ExportedDataState["appState"];
+    files: BinaryFiles;
+  };
+  presentation: PresentationConfig;
+  comments: CommentThread[];
+};
+```
+
+`scene.appState` 经过原生导出状态清理。`scene.files` 保存使用中的图片数据，不能只保存 `fileId`；否则移交设备或原生图片缓存清理后将无法独立还原附件。
+
+当前包上限为 `50 * 1024 * 1024` 字节，界面显示 50 MB；限制针对含图片的 UTF-8 JSON。校验还约束版本、数据形状、ID、元素及附件数量、线程与回复内容等，并返回可显示的错误。未知版本、畸形数据或超限包不会作为正常项目继续导入。
+
+### 3.2 三种交换文件
+
+| 文件 | 包含内容 | 正常入口与用途 |
 | --- | --- | --- |
-| 新增模块（Presentation） | `excalidraw-app/presentation/`（9 个文件） | `types.ts`、`slideUtils.ts`、`slideUtils.test.ts`、`storage.ts`、`presentationState.ts`、`PresentationSidebar.tsx/.scss`、`PresentationOverlay.tsx/.scss` |
-| 新增模块（Comments） | `excalidraw-app/comments/`（9 个文件） | `types.ts`、`commentUtils.ts`、`commentUtils.test.ts`、`storage.ts`、`commentsState.ts`、`CommentsSidebar.tsx/.scss`、`CommentPinsOverlay.tsx/.scss` |
-| 上游集成改动 | `excalidraw-app/components/AppSidebar.tsx` & `.scss` | 移除 Excalidraw+ 试用宣传图，接入 `<CommentsSidebar />` 与 `<PresentationSidebar />` |
-| 上游集成改动 | `excalidraw-app/App.tsx` | 挂载隔离渲染的 `<AppFeatureOverlays />`，注册 4 条 CommandPalette 快捷指令 |
-| 新增集成测试 | `excalidraw-app/tests/openFeatures.test.tsx` | 验证真实侧边栏替换、创建幻灯片、元素批注与解决、命令面板 Escape 优先级交互 |
+| `.excalidraw-project.json` | 画布、图片、演示配置、批注及项目身份 | Projects 的 Open project／Download project，离线完整移交 |
+| `excalidraw-comments` v1 JSON | 批注线程、回复、状态与锚点 | Comments 的 Export JSON／Import JSON；先打开对应画布，再交换线程 |
+| HTML 审阅报告 | Frame SVG、全部线程和未归页部分 | Comments 的 Export Report，用于查看与打印 |
 
----
+批注 JSON 沿用按线程 ID 合并、按更新时间选择线程元数据、按回复 ID 去重的逻辑。它没有完整画布和图片，也不会合并两张独立修改的画布。HTML 报告不是可编辑的项目备份。
 
-## 3. 核心数据模型与持久化策略
+### 3.3 原生文件兼容范围
 
-为确保导出的 `.excalidraw` 文件与原版 Excalidraw 100% 兼容，演示配置与批注线程**不写入画布元素自定义脏字段**，而是复用上游已内置的 `idb-keyval` 在浏览器 IndexedDB 中独立存储：
+原生 `.excalidraw` 仍使用上游的图形、appState 和 files 序列化方式；本项目不把演示和批注塞入元素自定义字段。标准文件因此不携带本项目的演示顺序、备注和批注，应使用完整项目包保留这些数据。
 
-1. **演示配置（`excalidraw-presentation-db` / `presentation-store`）**
-   - `PresentationConfig`：维护 `aspectRatio`（`16:9` / `4:3`）、`slideOrder`（自定义播放顺序）及 `slidesById`（每页 `hidden` 与 `notes` 备注）。
-   - **撤销恢复保护**：`syncPresentationConfig()` 在 Frame 临时被删除时保留 `slidesById` 中的备注与跳过配置，用户按 `Ctrl+Z` 撤销删除后元数据自动无缝恢复；同时若画布 Frame 集合无变化则返回原对象引用，避免无意义重渲染与磁盘写入。
-2. **批注审阅（`excalidraw-comments-db` / `comments-store`）**
-   - `CommentThread`：支持 `anchorType: "element" | "canvas"`。元素锚定记录 `elementId` + 相对元素宽高的归一化偏移 `anchorOffset: { rx, ry }` 以及兜底场景坐标 `(sceneX, sceneY)`。
-   - **审阅包离线流转**：提供 `excalidraw-comments`（v1）JSON 序列化、严格运行时校验（`parseCommentsBundle`）及按 `id` + `updatedAt` 合并去重算法（`mergeImportedThreads`），确保畸形 JSON 绝不引发运行时异常。
+应用接管原生绘图的场景替换时，会为其建立新的 `documentId`，演示配置和批注从空配置开始。本轮的兼容性验证范围为所采用上游基准的默认加载路径及钩子行为，具体以已覆盖的回归用例为准。
 
----
+## 4. 本地持久化与项目切换
 
-## 4. 关键技术难点与工程实现
+### 4.1 数据保存
 
-1. **60fps 零卡顿画布图钉跟随（`CommentPinsOverlay.tsx`）**
-   - Excalidraw 平移、缩放与拖动元素时 `onScrollChange` / `onChange` 会高频触发。为避免引发全量 React 树重渲染，覆盖层采用 `useLayoutEffect` + `requestAnimationFrame` 合帧，直接通过 DOM Ref 调用 `sceneCoordsToViewportCoords` 更新每个图钉的 `transform: translate3d(...)`，并结合 `visualViewport` 与编辑器边界实时约束弹窗不溢出视口。
-2. **应对 Excalidraw 原地元素变更的响应式订阅（`PresentationOverlay.tsx`）**
-   - Excalidraw 编辑 Frame 标题等属性时会原地修改元素对象引用。演播层结合 `useSyncExternalStore` 与上游 `hashElementsVersion()` 对场景版本做快照校验，确保演播过程中实时响应画布变更，并在当前演播页被外部删除时安全退出演播。
-3. **无损视口锁定与退出恢复（`presentationState.ts`）**
-   - 进入演示前完整捕获 `SavedViewportSnapshot`（`scrollX/Y`、`zoom`、`viewModeEnabled`、`zenModeEnabled`、`openSidebar`、`activeToolType`），演播期间调用 `api.setViewport({ target: frame, fit: "contain", offsets, lock: { scroll: true, zoom: true, overscroll: false } })` 锁定镜头；退出时先调用 `api.setViewport(null)` 解除视口约束，再完整还原先前工作视口。
-4. **命令面板与插针模式 `Escape` 键冲突修复（集成阶段实测发现）**
-   - 在 Chromium 端到端测试中发现：开启“画布插针模式”后再打开 CommandPalette，首次按 `Escape` 会直接取消插针而命令面板仍停留在屏幕上。通过在 `CommentPinsOverlay.tsx` 键盘处理中增加 `!api?.getAppState().openDialog` 守卫，实现“首次 `Esc` 关命令面板、二次 `Esc` 退插针模式”，并在 `openFeatures.test.tsx` 中沉淀回归测试。
-5. **严格遵守上游工程规范（`AGENTS.md`）**
-   - 所有组件 DOM/Window 访问均通过容器 Ref 派生 `ownerDocument` / `ownerWindow`，不依赖裸全局 `window`/`document`；尊重用户 `prefers-reduced-motion` 系统动画偏好；所有文件采用 UTF-8 无 BOM 编码。
+- 完整项目保存在 `excalidraw-projects-db` 的 `projects` store 中，以 `document:<documentId>` 为 key。一条记录包含场景、附件与附加数据。
+- 演示和批注继续使用各自的 IndexedDB store，但 key 带有文档 ID。审阅者昵称作为本地偏好保存。
+- 初次迁移读取原有固定 key，并为迁入项目分配新 ID；保留旧数据。异步 hydrate 使用文档 ID 和 generation 检查，避免旧读取覆盖刚切换的项目。
+- 保存过程捕获文档 ID，写入队列按顺序执行；演示配置的 debounce 在替换状态时取消。flush 可报告失败，UI 显示保存状态与重试入口。
 
----
+项目切换前等待当前数据 flush；进入新项目时退出演示、应用目标图形及附件、替换元数据、重置页筛选和原生撤销栈。失败分支尝试恢复先前项目并显示错误。不同项目不共享同一条撤销历史。
 
-## 5. 测试、构建与端到端验证报告
+### 4.2 最近项目与导入保护
 
-在 `Node v22.14.0` + `pnpm 11.28.12` 环境下完成全部自动化与真实浏览器验收：
+从主菜单 Projects 或右侧边栏 Projects 页进入项目管理。Recent projects 列出当前浏览器保存的项目，项目名在 Project name 中编辑。当前标签页通过 sessionStorage 记住活动项目，localStorage 仅作为最近打开提示，不提供多标签实时合并。本地批注通过文件离线交换，不实时同步到其他参与者。
 
-| 验证维度 | 执行命令 / 方式 | 结果 |
+一个标签页可以切换多个项目；同一 `documentId` 请勿在多个标签页同时编辑。各标签页的活动项目指针独立，但底层项目记录仍按文档 ID 共用，没有冲突合并或并发锁；最后保存的版本会覆盖之前的版本。指针隔离不代表同文档并发编辑安全。
+
+导入文件与本地记录具有相同 `documentId` 时，管理器会先保留一份带有 `(before import)` 名称的旧内容副本，再打开导入版本。附件 ID 与已加载图片内容冲突时拒绝切换。这里没有自动进行画布差异合并，也没有完整版本历史界面。
+
+浏览器配额、存储访问失败和站点数据清理仍会影响本地持久化。需要跨设备或长期保留的内容，应通过 Download project 导出；保存失败时保留错误反馈供用户处理。
+
+## 5. 原生导入接管钩子
+
+SDK 新增可选属性：
+
+```ts
+onBeforeSceneLoad?: (data: NativeSceneData) =>
+  boolean | void | Promise<boolean | void>;
+```
+
+钩子在原生绘图已解析、即将通过 Open 或文件拖放替换场景时执行，应用可以先保存本地元数据。
+
+- 不提供钩子，或返回 `true／undefined`：继续默认加载。
+- 返回 `false`：取消默认替换，或表示宿主已经应用了目标场景。
+- Promise 拒绝：显示错误，保留当前场景。
+- 不拦截 Shift 拖放插入、普通图片插入、素材库导入或直接 `updateScene()`。
+
+本应用的 `App.tsx` 在本地项目管理就绪且不处于实时协作时，调用 `manager.openNative(scene)` 并返回 `false`。测试位置为 `packages/excalidraw/tests/beforeSceneLoad.test.tsx`，覆盖默认 Open、等待宿主决定、取消、错误、拖放及无需接管的导入路径。最终执行结果见验证章节。
+
+## 6. 按 Frame 审阅与报告
+
+### 6.1 归页规则
+
+`getThreadFrameAssignment()` 返回页面 ID 或可解释的未归页原因：
+
+1. 绑定对象是 Frame 本身时归该 Frame；包括普通 Frame 和 Magic Frame。
+2. 绑定元素有有效 `frameId` 时优先归其所属 Frame，即使批注锚点处于页外或重叠区域。
+3. 目标元素已删除／不存在，或指定父 Frame 已失效时归入 Unassigned，不凭旧坐标猜测页面。
+4. 无指定父 Frame 的存活元素使用当前锚点坐标；坐标批注直接使用场景坐标。仅当坐标位于唯一存活 Frame 内时归页，边界计入范围；多个 Frame 重叠或位于页外时归入 Unassigned。
+
+页面选择与 All／Open／Resolved／Selected 状态筛选独立组合。Next Open 在当前页面范围按批注编号循环定位未解决问题，并显示 Open 列表。Presentation 页卡的 Review 显示该页未解决数，通过 `reviewFrame()` 退出演示、打开 Comments 并选中页面。`resetReviewState()` 在项目切换时清空页面筛选。
+
+### 6.2 报告导出
+
+Export Report 导出全部页面和线程，不受当前筛选影响。导出开始时复制场景、图片和线程，再异步渲染 SVG，避免用户在渲染期间编辑或切换项目导致内容混用。
+
+报告包含页面标题、SVG 图、未解决／已解决统计、完整回复和时间，以及 Unassigned 段。标题、作者和正文统一 HTML 转义；SVG 以 data URL 图片呈现，不插入为活动 HTML；文档配置限制性 CSP。报告支持窄屏、深浅色显示和打印样式。
+
+## 7. 验证记录
+
+### 本轮验证
+
+**待主线程最终验证。** 在最终验证完成后填写真实命令、测试数量和结果，不以分模块结果或历史记录替代本轮集成结论。
+
+| 项目 | 验证范围／命令 | 结果 |
 | --- | --- | --- |
-| 演示模块单元测试 | `pnpm vitest run excalidraw-app/presentation/slideUtils.test.ts` | **34 / 34 通过** |
-| 批注模块单元测试 | `pnpm vitest run excalidraw-app/comments/commentUtils.test.ts` | **47 / 47 通过** |
-| 集成测试 + 全部现有 App 测试 | `pnpm vitest run excalidraw-app/tests/*.test.ts*` | **10 / 10 通过**（含 `openFeatures.test.tsx` 及全部上游快照回归） |
-| 全仓库 TypeScript 类型检查 | `pnpm test:typecheck` (`tsc`) | **0 错误通过** |
-| ESLint 与 Prettier 规范检查 | `eslint --max-warnings=0` + `prettier --check` | **0 警告通过** |
-| 生产环境构建 | `pnpm build` | **构建成功** |
-| 真实浏览器 E2E 实测 | Playwright Chromium 145（桌面端 + 移动端触摸 + 亮/暗双主题） | **0 Console / Page Error**，完整跑通建页/排序/全屏演播/激光笔/备注/多页讲义导出/插针/元素跟随/删除容错/JSON 导入导出/演播自动隐藏图钉闭环 |
+| 定向测试 | `pnpm vitest run excalidraw-app/projects excalidraw-app/review excalidraw-app/comments excalidraw-app/presentation excalidraw-app/tests packages/excalidraw/tests/beforeSceneLoad.test.tsx` | 待主线程最终验证 |
+| 类型、代码与格式 | `pnpm test:typecheck`，改动文件 ESLint／Prettier | 待主线程最终验证 |
+| 生产构建 | `pnpm build` | 待主线程最终验证 |
+| 浏览器回归 | 桌面／窄屏、深浅色、键盘、项目移交、附件、页审阅与 HTML 下载 | 待主线程最终验证 |
 
-> **环境排障实录**：Windows 环境下使用 Node v24.13.0 执行 `pnpm 11` 安装依赖时触发原生并发解包崩溃（退出码 `0xC0000409`）；切换至仓库声明兼容的 LTS 版本 **`Node v22.14.0`** + **`pnpm 11.28.12`** 后依赖安装、构建与测试均稳定复现。该说明已同步写入 `README.md` 启动指南。
+测试覆盖的设计重点包括：项目包往返和非法数据拒绝；文档 ID 隔离、旧 hydrate 失效、保存顺序及失败；Frame 重叠／孤立锚点归属；页筛选与状态筛选组合；演示退出后转审阅；报告转义及完整导出；SDK 默认导入行为。
 
----
+### 历史记录
 
-## 6. AI 工具运用与人机协同开发复盘
+前一阶段文档记录了 91 项演示、批注与应用定向测试，以及当时的类型检查、构建和 Chromium 自检结果。这是上一阶段记录，不是本轮全仓测试结果，也不表示新增项目管理路径已经完成最终浏览器验收。
 
-本项目在核心工程实践中采用 **「人类主导决策 + 多 AI 工具分层协同」** 模式：
+运行环境沿用 Node.js `>=22.13.0`，建议 Node 22.x；pnpm `>=11`，仓库声明 `11.28.12`。前一阶段 Windows／Node 24 的依赖安装排障记录用于解释 Node 22 建议，不作为所有环境均可复现的保证。
 
-- **所用工具**：
-  - **Antigravity**：承担赛题规则解析、上游 Excalidraw 大型 Monorepo 源码调研、顶层架构与接口契约设计、工单拆分、逐模块 `git diff` 代码审查、环境排障与文档沉淀。
-  - **OpenAI Codex CLI（`v0.173.0`，模型 `gpt-6.2-astra`，推理强度 `ultra`）**：按严格文件白名单接收架构契约工单，并行承担 `presentation/` 与 `comments/` 模块实现、Vitest 单元测试编写、应用集成与 Chromium 浏览器自动化自检。
-- **人类主导的关键决策与把控**：
-  1. 明确双赛道隔离策略，避开与赛道一“图层系统”撞车，最终选定将 Excalidraw+ 两个商业占位 Tab 开源落地的高辨识度方案。
-  2. 制定低侵入架构红线（零修改 `packages/*`、独立 IndexedDB 不污染 `.excalidraw`、分阶段验收与中文 Commit 追溯）。
-  3. 统筹多工具分工调度、审核每个阶段产出与推送节奏，确保所有功能在本地无后端依赖下 100% 可复现。
+## 8. AI 使用与人工责任
 
----
+前期文档记录使用 Antigravity 和 OpenAI Codex。本轮使用 OpenAI Codex 完成现有源码能力核对、项目包与隔离方案、可选 SDK 钩子、按页审阅、测试和文档维护。
 
-## 7. 演示视频建议结构（2 ～ 4 分钟）
+参赛者确定选题、上游项目和本轮功能范围；AI 按模块边界执行实现与自检。团队需依据实际工作补充成员分工、核心编码贡献、人工审阅和最终验收记录。未确认的人工审阅或验收不写成已完成。
 
-1. **痛点引入与 Before/After 对比（30s）**：展示原版 Excalidraw 侧栏点击演示/批注仅弹出 Excalidraw+ 付费广告，引出本队开源改进。
-2. **闭环一：Frame 幻灯片演示模式（75s）**：一键新建 16:9 幻灯片 → 绘制示意图 → 侧栏查看缩略图、拖拽排序、隐藏一页并填写演讲者备注 → 全屏演播（键盘翻页、开启激光笔圈画、展开备注与总览）→ `Esc` 退出恢复视口 → 演示导出多页讲义。
-3. **闭环二：本地画布批注审阅（60s）**：选中图形添加元素批注 → 拖动图形展示图钉实时跟随 → 画布插针添加坐标批注 → 回复与标记已解决 → 导出并重新导入 JSON 审阅包 → 展示演播时自动隐藏图钉。
-4. **工程规范与质量验证（25s）**：展示 CommandPalette 快捷指令、清晰 Git 中文提交历史、91 项 Vitest 自动化测试全绿结果与文档结构。
+## 9. 演示视频建议
+
+以下流程用于组织演示，不是比赛规定的视频时长：
+
+1. 展示上游基准与本队改进的范围，说明本地项目和离线审阅定位。
+2. 在 Projects 命名项目，创建两页 Frame、加入一张图片、填写备注并添加不同页面的批注。
+3. 从 Presentation 的 Review 进入一页审阅，组合 Page／Open 筛选，使用 Next Open 定位并解决问题。
+4. Download project，在另一浏览器环境 Open project，核对图片、页序、备注和批注；切换 Recent projects 展示项目隔离。
+5. 导出 HTML 报告，展示页面图形、回复与未归页信息，再展示本轮实际验证结果、源码贡献与 AI 使用声明。

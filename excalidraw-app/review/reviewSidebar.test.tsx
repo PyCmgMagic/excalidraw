@@ -1,0 +1,238 @@
+import { newFrameElement } from "@excalidraw/element";
+import { Excalidraw, useExcalidrawAPI } from "@excalidraw/excalidraw";
+import { API } from "@excalidraw/excalidraw/tests/helpers/api";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@excalidraw/excalidraw/tests/test-utils";
+import { vi } from "vitest";
+import { useEffect } from "react";
+
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+
+import { appJotaiStore } from "../app-jotai";
+import {
+  activeCommentIdAtom,
+  replaceCommentsForDocument,
+} from "../comments/commentsState";
+import { createCanvasCommentThread } from "../comments/commentUtils";
+import { AppSidebar } from "../components/AppSidebar";
+import {
+  presentationSessionAtom,
+  replacePresentationForDocument,
+  startPresentation,
+} from "../presentation/presentationState";
+import {
+  createDefaultPresentationConfig,
+  syncPresentationConfig,
+} from "../presentation/slideUtils";
+
+import { exportReviewReport } from "./exportReviewReport";
+import { REVIEW_UNASSIGNED_FRAME_ID } from "./frameReview";
+import {
+  resetReviewState,
+  reviewFrame,
+  reviewFrameIdAtom,
+} from "./reviewState";
+
+vi.mock("./exportReviewReport", () => ({
+  exportReviewReport: vi.fn().mockResolvedValue(undefined),
+}));
+
+const frames = [
+  {
+    ...newFrameElement({ x: 0, y: 0, width: 100, height: 100, name: "Page A" }),
+    id: "page-a",
+  },
+  {
+    ...newFrameElement({
+      x: 300,
+      y: 0,
+      width: 100,
+      height: 100,
+      name: "Page B",
+    }),
+    id: "page-b",
+  },
+];
+const pin = (number: number, x: number, resolved = false) => ({
+  ...createCanvasCommentThread({
+    id: `thread-${number}`,
+    replyId: `reply-${number}`,
+    number,
+    author: "Reviewer",
+    content: `Review item ${number}`,
+    sceneX: x,
+    sceneY: 10,
+    now: 1000,
+  }),
+  resolved,
+});
+const threads = [pin(1, 10), pin(2, 20, true), pin(3, 310), pin(4, -100)];
+
+const openTab = async (name: string) => {
+  fireEvent.click(screen.getByRole("button", { name: "Library" }));
+  fireEvent.mouseDown(await screen.findByRole("tab", { name }), { button: 0 });
+  return within(await screen.findByRole("tabpanel", { name }));
+};
+
+const CaptureAPI = ({
+  onReady,
+}: {
+  onReady: (api: ExcalidrawImperativeAPI) => void;
+}) => {
+  const api = useExcalidrawAPI();
+  useEffect(() => {
+    if (api) {
+      onReady(api);
+    }
+  }, [api, onReady]);
+  return null;
+};
+
+describe("page review through the sidebar", () => {
+  let api: ExcalidrawImperativeAPI;
+
+  beforeEach(async () => {
+    resetReviewState();
+    replaceCommentsForDocument(threads);
+    replacePresentationForDocument(
+      syncPresentationConfig(createDefaultPresentationConfig(), frames),
+    );
+    vi.mocked(exportReviewReport).mockClear();
+    await render(
+      <Excalidraw initialData={{ elements: frames }}>
+        <CaptureAPI
+          onReady={(value) => {
+            api = value;
+          }}
+        />
+        <AppSidebar />
+      </Excalidraw>,
+    );
+  });
+
+  it("combines the page selector with the existing keyboard-operated status tabs", async () => {
+    const panel = await openTab("Canvas comments");
+    fireEvent.change(panel.getByRole("combobox", { name: "Page" }), {
+      target: { value: "page-a" },
+    });
+    expect(panel.getAllByRole("article")).toHaveLength(2);
+    const open = panel.getByRole("tab", { name: "Open (1)" });
+    fireEvent.click(open);
+    expect(panel.getAllByRole("article")).toHaveLength(1);
+    expect(panel.getByText("Review item 1")).toBeInTheDocument();
+    fireEvent.keyDown(open, { key: "ArrowRight" });
+    expect(panel.getByRole("tab", { name: "Resolved (1)" })).toHaveFocus();
+    expect(panel.getByText("Review item 2")).toBeInTheDocument();
+    fireEvent.change(panel.getByRole("combobox", { name: "Page" }), {
+      target: { value: "page-b" },
+    });
+    expect(panel.getByRole("tab", { name: "Resolved (0)" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    expect(panel.queryAllByRole("article")).toHaveLength(0);
+  });
+
+  it("opens a slide's review with its page selected and keyboard focus on the selector", async () => {
+    const panel = await openTab("Presentation slides");
+    fireEvent.click(
+      await panel.findByRole("button", {
+        name: "Review Page A: 1 open comments",
+      }),
+    );
+    const comments = within(
+      await screen.findByRole("tabpanel", { name: "Canvas comments" }),
+    );
+    const selector = comments.getByRole("combobox", { name: "Page" });
+    expect(selector).toHaveValue("page-a");
+    expect(selector).toHaveFocus();
+    expect(comments.getAllByRole("article")).toHaveLength(2);
+  });
+
+  it("advances to the next unresolved thread after resolving the current one", async () => {
+    const panel = await openTab("Canvas comments");
+    fireEvent.click(panel.getByRole("button", { name: "Next Open" }));
+    expect(appJotaiStore.get(activeCommentIdAtom)).toBe("thread-1");
+    fireEvent.click(
+      within(panel.getByRole("article", { name: "Comment #1" })).getByRole(
+        "button",
+        { name: "Resolve" },
+      ),
+    );
+    fireEvent.click(panel.getByRole("button", { name: "Next Open" }));
+    expect(appJotaiStore.get(activeCommentIdAtom)).toBe("thread-3");
+    expect(
+      panel.queryByRole("article", { name: "Comment #1" }),
+    ).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(
+        panel.getByRole("button", {
+          name: "Focus comment #3 on canvas",
+        }),
+      ).toHaveFocus(),
+    );
+  });
+
+  it("exits an active presentation before opening review for another page", async () => {
+    act(() => {
+      startPresentation(api, "page-a", false);
+    });
+    expect(appJotaiStore.get(presentationSessionAtom).active).toBe(true);
+    expect(api.getAppState().viewModeEnabled).toBe(true);
+    act(() => {
+      reviewFrame(api, "page-b", document);
+    });
+    expect(appJotaiStore.get(presentationSessionAtom).active).toBe(false);
+    expect(api.getAppState().viewModeEnabled).toBe(false);
+    const panel = within(
+      await screen.findByRole("tabpanel", { name: "Canvas comments" }),
+    );
+    expect(panel.getByRole("combobox", { name: "Page" })).toHaveValue("page-b");
+    expect(panel.getByText("Review item 3")).toBeInTheDocument();
+  });
+
+  it("moves a deleted page's review to Unassigned instead of leaving an empty stale filter", async () => {
+    const panel = await openTab("Canvas comments");
+    fireEvent.change(panel.getByRole("combobox", { name: "Page" }), {
+      target: { value: "page-a" },
+    });
+    API.setElements([{ ...frames[0], isDeleted: true }, frames[1]]);
+    await waitFor(() =>
+      expect(panel.getByRole("combobox", { name: "Page" })).toHaveValue(
+        REVIEW_UNASSIGNED_FRAME_ID,
+      ),
+    );
+    expect(panel.getAllByRole("article")).toHaveLength(3);
+    act(() => resetReviewState());
+    expect(appJotaiStore.get(reviewFrameIdAtom)).toBeNull();
+    expect(panel.getByRole("combobox", { name: "Page" })).toHaveValue("");
+  });
+
+  it("exports all pages and threads even while a page and status filter are active", async () => {
+    const panel = await openTab("Canvas comments");
+    fireEvent.change(panel.getByRole("combobox", { name: "Page" }), {
+      target: { value: "page-a" },
+    });
+    fireEvent.click(panel.getByRole("tab", { name: "Open (1)" }));
+    fireEvent.click(panel.getByRole("button", { name: "Export Report" }));
+    await waitFor(() =>
+      expect(exportReviewReport).toHaveBeenCalledWith(
+        expect.anything(),
+        threads,
+        screen.getByRole("combobox", { name: "Page" }).ownerDocument,
+      ),
+    );
+    expect(
+      panel.getByRole("button", { name: "Export JSON" }),
+    ).toBeInTheDocument();
+    expect(
+      panel.getByRole("button", { name: "Import JSON" }),
+    ).toBeInTheDocument();
+  });
+});

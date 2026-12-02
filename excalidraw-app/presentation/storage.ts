@@ -1,5 +1,10 @@
 import { createStore, get, set } from "idb-keyval";
 
+import {
+  getActiveDocumentId,
+  LEGACY_DOCUMENT_ID,
+} from "../projects/documentContext";
+
 import { createDefaultPresentationConfig } from "./slideUtils";
 
 import type { PresentationConfig } from "./types";
@@ -11,6 +16,11 @@ let store: ReturnType<typeof createStore> | undefined;
 // Open on first use so even an unavailable IndexedDB is handled by the caller.
 const getStore = () =>
   (store ??= createStore("excalidraw-presentation-db", "presentation-store"));
+
+const getConfigKey = (documentId: string) =>
+  documentId === LEGACY_DOCUMENT_ID
+    ? key
+    : `${key}:${encodeURIComponent(documentId)}`;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" &&
@@ -44,14 +54,20 @@ const isPresentationConfig = (value: unknown): value is PresentationConfig => {
   );
 };
 
-export const loadPresentationConfig = async (): Promise<PresentationConfig> => {
+export const loadPresentationConfig = async (
+  documentId = getActiveDocumentId(),
+  { strict = false }: { strict?: boolean } = {},
+): Promise<PresentationConfig> => {
   try {
-    const config = await get<unknown>(key, getStore());
+    const config = await get<unknown>(getConfigKey(documentId), getStore());
     if (isPresentationConfig(config)) {
       return config;
     }
   } catch (error) {
     store = undefined;
+    if (strict) {
+      throw error;
+    }
     console.warn("Could not load presentation settings", error);
   }
   return createDefaultPresentationConfig();
@@ -59,11 +75,12 @@ export const loadPresentationConfig = async (): Promise<PresentationConfig> => {
 
 export const savePresentationConfig = async (
   config: PresentationConfig,
+  documentId = getActiveDocumentId(),
 ): Promise<void> => {
   try {
-    await set(key, config, getStore());
+    await set(getConfigKey(documentId), config, getStore());
   } catch (error) {
     store = undefined;
-    console.warn("Could not save presentation settings", error);
+    throw error;
   }
 };

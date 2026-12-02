@@ -2,9 +2,10 @@ import {
   loginIcon,
   ExcalLogo,
   eyeIcon,
+  saveAs,
 } from "@excalidraw/excalidraw/components/icons";
 import { useI18n } from "@excalidraw/excalidraw/i18n";
-import { MainMenu } from "@excalidraw/excalidraw/index";
+import { MainMenu, useExcalidrawAPI } from "@excalidraw/excalidraw/index";
 import React from "react";
 
 import { isDevEnv } from "@excalidraw/common";
@@ -24,8 +25,17 @@ export const AppMainMenu: React.FC<{
   refresh: () => void;
 }> = React.memo((props) => {
   const { t } = useI18n();
+  const api = useExcalidrawAPI();
   return (
     <MainMenu>
+      <MainMenu.Item
+        icon={saveAs}
+        onSelect={() =>
+          api?.toggleSidebar({ name: "default", tab: "projects", force: true })
+        }
+      >
+        Projects
+      </MainMenu.Item>
       <MainMenu.DefaultItems.LoadScene />
       <MainMenu.DefaultItems.SaveToActiveFile />
       <MainMenu.DefaultItems.Export />

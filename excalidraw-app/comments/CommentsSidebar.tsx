@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { hashElementsVersion } from "@excalidraw/element";
 import { useExcalidrawAPI } from "@excalidraw/excalidraw";
 import {
   eyeClosedIcon,
@@ -12,6 +13,17 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { appJotaiStore, useAtom, useAtomValue } from "../app-jotai";
+import { getCanvasFrames } from "../presentation/slideUtils";
+import { exportReviewReport } from "../review/exportReviewReport";
+import {
+  filterThreadsByFrame,
+  getFrameReviewStats,
+  getNextUnresolvedThread,
+  getThreadFrameAssignment,
+  getUnassignedReasonLabel,
+  REVIEW_UNASSIGNED_FRAME_ID,
+} from "../review/frameReview";
+import { focusReviewThread, reviewFrameIdAtom } from "../review/reviewState";
 
 import {
   activeCommentIdAtom,
@@ -22,7 +34,6 @@ import {
   commentThreadsAtom,
   createCommentFromDraft,
   deleteComment,
-  focusCommentOnCanvas,
   getSelectedCommentAnchor,
   hydrateComments,
   importCommentThreads,
@@ -44,6 +55,7 @@ import { getCommentAuthorStorage, saveCommentAuthor } from "./storage";
 import "./CommentsSidebar.scss";
 
 import type { CommentThread, CommentsFilter } from "./types";
+import type { UnassignedReason } from "../review/frameReview";
 
 const storeOptions = { store: appJotaiStore };
 const filters = ["all", "open", "resolved", "selected"] as const;
@@ -128,6 +140,7 @@ function ThreadCard({
   buttonId,
   onLeaveList,
   leavesOnToggle,
+  unassignedReason,
 }: {
   thread: CommentThread;
   api: ExcalidrawImperativeAPI;
@@ -136,6 +149,7 @@ function ThreadCard({
   buttonId: string;
   onLeaveList: () => void;
   leavesOnToggle: boolean;
+  unassignedReason: UnassignedReason | null;
 }) {
   const [reply, setReply] = useState("");
   const { targetElement, orphaned } = resolveThreadScenePosition(
@@ -160,7 +174,7 @@ function ThreadCard({
           className="comments-sidebar__number"
           aria-label={`Focus comment #${thread.number} on canvas`}
           aria-current={active ? "true" : undefined}
-          onClick={() => focusCommentOnCanvas(api, thread)}
+          onClick={() => focusReviewThread(api, thread)}
         >
           #{thread.number}
         </button>
@@ -175,6 +189,11 @@ function ThreadCard({
           {thread.resolved ? "Resolved" : "Open"}
         </span>
       </header>
+      {unassignedReason && (
+        <p className="comments-sidebar__unassigned">
+          Unassigned · {getUnassignedReasonLabel(unassignedReason)}
+        </p>
+      )}
       <ol className="comments-sidebar__replies">
         {thread.replies.map((item) => (
           <li key={item.id}>
@@ -237,17 +256,28 @@ export function CommentsSidebar() {
   const fileInput = useRef<HTMLInputElement>(null);
   const selectedButton = useRef<HTMLButtonElement>(null);
   const pinButton = useRef<HTMLButtonElement>(null);
+  const pageSelect = useRef<HTMLSelectElement>(null);
   const tabsId = useId();
   const threads = useAtomValue(commentThreadsAtom, storeOptions);
   const hydrated = useAtomValue(commentsHydratedAtom, storeOptions);
   const activeId = useAtomValue(activeCommentIdAtom, storeOptions);
   const [filter, setFilter] = useAtom(commentsFilterAtom, storeOptions);
+  const [reviewFrameId, setReviewFrameId] = useAtom(
+    reviewFrameIdAtom,
+    storeOptions,
+  );
   const [placing, setPlacing] = useAtom(isPlacingCommentAtom, storeOptions);
   const [showPins, setShowPins] = useAtom(showCommentPinsAtom, storeOptions);
   const [author, setAuthor] = useAtom(commentAuthorAtom, storeOptions);
   const [draft, setDraft] = useAtom(pendingDraftAnchorAtom, storeOptions);
   const [draftText, setDraftText] = useAtom(commentDraftTextAtom, storeOptions);
-  const [elements, setElements] = useState<readonly ExcalidrawElement[]>([]);
+  const [scene, setScene] = useState<{
+    elements: readonly ExcalidrawElement[];
+    version: number;
+    ready: boolean;
+  }>({ elements: [], version: 0, ready: false });
+  const elements = scene.elements;
+  const [exportingReport, setExportingReport] = useState(false);
   const [selectedIds, setSelectedIds] = useState<
     Readonly<Record<string, boolean>>
   >({});
@@ -264,33 +294,68 @@ export function CommentsSidebar() {
     if (!api) {
       return;
     }
-    setElements(api.getSceneElementsIncludingDeleted());
+    const readElements = (next: readonly ExcalidrawElement[]) => {
+      const version = hashElementsVersion(next);
+      setScene((previous) =>
+        previous.ready &&
+        previous.elements === next &&
+        previous.version === version
+          ? previous
+          : { elements: next, version, ready: true },
+      );
+    };
+    readElements(api.getSceneElementsIncludingDeleted());
     setSelectedIds(api.getAppState().selectedElementIds);
     return api.onChange((sceneElements, appState) => {
-      setElements(sceneElements);
+      readElements(sceneElements);
       setSelectedIds(appState.selectedElementIds);
     });
   }, [api]);
   const elementsMap = useMemo(
-    () => new Map(elements.map((element) => [element.id, element])),
-    [elements],
+    () => new Map(scene.elements.map((element) => [element.id, element])),
+    [scene],
   );
+  const frames = useMemo(() => getCanvasFrames(scene.elements), [scene]);
+  const frameStats = useMemo(
+    () => getFrameReviewStats(threads, scene.elements),
+    [threads, scene],
+  );
+  const pageThreads = useMemo(
+    () => filterThreadsByFrame(threads, scene.elements, reviewFrameId),
+    [threads, scene, reviewFrameId],
+  );
+  useEffect(() => {
+    if (reviewFrameId !== null) {
+      pageSelect.current?.focus();
+    }
+  }, [reviewFrameId]);
+  useEffect(() => {
+    if (
+      scene.ready &&
+      reviewFrameId !== null &&
+      reviewFrameId !== REVIEW_UNASSIGNED_FRAME_ID &&
+      !frames.some((frame) => frame.id === reviewFrameId)
+    ) {
+      setReviewFrameId(REVIEW_UNASSIGNED_FRAME_ID);
+    }
+  }, [frames, reviewFrameId, scene.ready, setReviewFrameId]);
   const hasSelection = Object.keys(selectedIds).some((id) => {
     const element = elementsMap.get(id);
     return selectedIds[id] && element && !element.isDeleted;
   });
   const counts = useMemo(() => {
-    const { total, open, resolved } = getCommentStats(threads);
+    const { total, open, resolved } = getCommentStats(pageThreads);
     return {
       all: total,
       open,
       resolved,
-      selected: filterCommentThreads(threads, "selected", selectedIds).length,
+      selected: filterCommentThreads(pageThreads, "selected", selectedIds)
+        .length,
     };
-  }, [threads, selectedIds]);
+  }, [pageThreads, selectedIds]);
   const visibleThreads = useMemo(
-    () => filterCommentThreads(threads, filter, selectedIds),
-    [threads, filter, selectedIds],
+    () => filterCommentThreads(pageThreads, filter, selectedIds),
+    [pageThreads, filter, selectedIds],
   );
 
   const focusAfterUpdate = (threadId?: string) => {
@@ -346,6 +411,18 @@ export function CommentsSidebar() {
       });
     } catch {
       api.setToast({ message: "Could not read the comments file" });
+    }
+  };
+  const exportReport = async () => {
+    const doc = root.current?.ownerDocument;
+    if (!api || !doc) {
+      return;
+    }
+    setExportingReport(true);
+    try {
+      await exportReviewReport(api, threads, doc);
+    } finally {
+      setExportingReport(false);
     }
   };
 
@@ -439,6 +516,14 @@ export function CommentsSidebar() {
         >
           Import JSON
         </button>
+        <button
+          type="button"
+          disabled={!api || !hydrated || exportingReport}
+          title="Export all pages and comments as an HTML report"
+          onClick={exportReport}
+        >
+          {exportingReport ? "Exporting…" : "Export Report"}
+        </button>
         <input
           ref={fileInput}
           type="file"
@@ -469,6 +554,11 @@ export function CommentsSidebar() {
               api?.getSceneElementsMapIncludingDeleted(),
             );
             if (thread) {
+              if (
+                !filterThreadsByFrame([thread], elements, reviewFrameId).length
+              ) {
+                setReviewFrameId(null);
+              }
               if (!filterCommentThreads([thread], filter, selectedIds).length) {
                 setFilter("all");
               }
@@ -485,6 +575,44 @@ export function CommentsSidebar() {
           }}
         />
       )}
+      <div className="comments-sidebar__review-controls">
+        <label className="comments-sidebar__page-filter">
+          Page
+          <select
+            ref={pageSelect}
+            value={reviewFrameId ?? ""}
+            onChange={(event) => {
+              setReviewFrameId(event.currentTarget.value || null);
+              appJotaiStore.set(activeCommentIdAtom, null);
+            }}
+          >
+            <option value="">All pages</option>
+            {frames.map((frame, index) => (
+              <option key={frame.id} value={frame.id}>
+                {frame.name?.trim() || `Frame ${index + 1}`} (
+                {frameStats.get(frame.id)?.open ?? 0} open)
+              </option>
+            ))}
+            <option value={REVIEW_UNASSIGNED_FRAME_ID}>
+              Unassigned ({frameStats.get(null)?.open ?? 0} open)
+            </option>
+          </select>
+        </label>
+        <button
+          type="button"
+          disabled={!api || !hydrated || !counts.open}
+          onClick={() => {
+            const next = getNextUnresolvedThread(pageThreads, activeId);
+            if (api && next) {
+              setFilter("open");
+              focusReviewThread(api, next);
+              focusAfterUpdate(next.id);
+            }
+          }}
+        >
+          Next Open
+        </button>
+      </div>
       <div
         role="tablist"
         aria-label="Filter comments"
@@ -549,6 +677,9 @@ export function CommentsSidebar() {
               api={api}
               elementsMap={elementsMap}
               active={activeId === thread.id}
+              unassignedReason={
+                getThreadFrameAssignment(thread, elements).reason
+              }
               buttonId={`${tabsId}-thread-${thread.id}`}
               leavesOnToggle={filter === "resolved" || filter === "open"}
               onLeaveList={() =>

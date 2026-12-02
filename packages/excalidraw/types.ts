@@ -886,6 +886,13 @@ export type UIControl =
   | keyof Extract<UIConfig, { enabled: unknown }>["enabled"]
   | keyof Extract<UIConfig, { disabled: unknown }>["disabled"];
 
+/** Restored native drawing data offered to a host before replacing a scene. */
+export type NativeSceneData = {
+  elements: readonly ExcalidrawElement[];
+  appState?: Partial<AppState> | null;
+  files?: BinaryFiles | null;
+};
+
 export interface ExcalidrawProps {
   className?: string;
   /**
@@ -927,6 +934,15 @@ export interface ExcalidrawProps {
     appState: AppState,
     files: BinaryFiles,
   ) => void;
+  /**
+   * Called after a native drawing is parsed, before Open or a file drop replaces
+   * the current scene. Awaited so the host can save its document metadata first.
+   * Return false to cancel or to indicate the host has applied the scene itself.
+   * Returning true/undefined preserves the default load. Rejections report an
+   * error without applying the new scene. Not called for Shift-drop insertion,
+   * ordinary image insertion, library imports or programmatic updateScene().
+   */
+  onBeforeSceneLoad?: (data: NativeSceneData) => MaybePromise<boolean | void>;
   onThemeChange?: (theme: Theme | "system") => void;
   /**
    * note: only subscribes if the props.onIncrement is defined on initial render

@@ -407,6 +407,15 @@ export const actionLoadScene = register({
         appState: loadedAppState,
         files,
       } = await loadFromJSON(appState, elements);
+      if (
+        (await app.props.onBeforeSceneLoad?.({
+          elements: loadedElements,
+          appState: loadedAppState,
+          files,
+        })) === false
+      ) {
+        return false;
+      }
       return {
         elements: loadedElements,
         appState: loadedAppState,

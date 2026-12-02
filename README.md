@@ -1,93 +1,104 @@
-# Excalidraw 开源改进版：Open Presentation & Canvas Review
+# Excalidraw 开源改进版：本地项目、演示与审阅
 
-> **协同码力实践挑战 · 赛道二（开源改进项目）参赛作品**
->
-> 本仓库基于开源虚拟白板项目 [excalidraw/excalidraw](https://github.com/excalidraw/excalidraw)（MIT 许可证，基准提交 `30a4c631a5e4ffc1c1f9dab6a54b6dca495bc676`）进行二次开发与功能增强。原版项目说明完整保留在本文档下半部分。
+本仓库为“协同码力实践挑战”赛道二参赛项目，基于 [excalidraw/excalidraw](https://github.com/excalidraw/excalidraw) 二次开发。上游许可证为 MIT，基准提交为 `30a4c631a5e4ffc1c1f9dab6a54b6dca495bc676`；原版项目说明保留在本文档下半部分。
 
 ## 1. 项目简介
 
-开源版 Excalidraw 是极受欢迎的手绘风格白板工具，但在其 Web 应用的右侧边栏中，**演示模式（Presentation）** 与 **画布批注（Comments）** 两个官方入口仅展示商业版 Excalidraw+ 的付费试用推广图，无法直接在开源本地环境中使用。
+在所采用的上游基准版本中，Web 应用的 Presentation 与 Comments 侧栏入口展示 Excalidraw+ 试用推广。本项目在应用层实现本地 Frame 演示和画布批注，并进一步加入完整项目包、项目隔离与按页审阅，让“绘图—讲解—离线反馈—继续修改”的材料能够一起保存和移交。
 
-本作品以 **纯前端、零后端依赖、Local-First、不破坏 `.excalidraw` 原生文件兼容性** 为原则，将上述两项商业占位功能完整开源落地，打造开箱即用的 **「Frame 幻灯片演示 + 画布审阅批注」** 工作流闭环。
+本次新增的本地项目、演示和批注功能不要求部署专用后端。项目保存于当前浏览器，下载的完整项目包可以在另一台设备的本改进版应用中打开。它不提供实时评论协作、多人画布改动合并或通用版本历史；上游已有的联网协作功能与本地项目管理分别处理。
 
-## 2. 增量贡献说明（Before vs After）
+## 2. 增量贡献说明
 
-| 功能模块 | 上游开源原版（`30a4c631`） | 本队增量贡献（改进后） | 核心代码位置 |
+| 模块 | 上游基准／前一阶段 | 当前实现 | 主要代码 |
 | --- | --- | --- | --- |
-| **Frame 幻灯片演示模式** | 点击侧栏 `presentation` 仅展示 Excalidraw+ 14 天试用广告 | 自动识别画布 Frame 生成缓存 SVG 缩略图列表；一键创建 `16:9` / `4:3` 标准幻灯片；拖拽与按钮排序；跳过指定页；每页演讲者备注（IndexedDB 持久化）；沉浸式全屏演播（平滑镜头缩放锁定、键盘翻页、计时器、激光笔联动、备注浮窗、总览网格、退出无损恢复视口）；多页讲义打印 / 独立 HTML 导出 | `excalidraw-app/presentation/` |
-| **本地画布批注审阅系统** | 点击侧栏 `comments` 仅展示 Excalidraw+ 14 天试用广告 | 支持**绑定元素**（随元素拖动实时跟随、元素删除后优雅降级提示）与**画布任意坐标插针**两种锚定方式；基于 `requestAnimationFrame` 的 60fps 视口跟随图钉浮标；多轮回复、解决/重开状态切换、按状态及选中元素筛选；点击批注平滑居中定位；审阅包 JSON 严格校验与导入导出 | `excalidraw-app/comments/` |
-| **应用与命令面板融合** | 无演示与批注快捷指令 | 替换 `AppSidebar` 商业占位；挂载隔离渲染覆盖层（演播期间自动隐藏图钉并退出插针，互不干扰）；在 `CommandPalette`（`Ctrl/Cmd+K`）新增 4 条支持中英文搜索的快捷指令；修复命令面板与插针模式 `Esc` 按键优先级冲突 | `excalidraw-app/components/AppSidebar.tsx`、`excalidraw-app/App.tsx` |
-| **自动化测试与工程文档** | 无对应测试 | 新增 **84 项**功能单元测试与组件集成测试（连同既有 App 测试共 **91 项全部通过**），配套架构开发文档 [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md) | `excalidraw-app/presentation/slideUtils.test.ts`、`excalidraw-app/comments/commentUtils.test.ts`、`excalidraw-app/tests/openFeatures.test.tsx` |
+| Frame 演示 | 上游侧栏为试用推广入口 | 自动发现 Frame、SVG 缩略图、16:9／4:3 新建页、排序、隐藏页、演讲备注、全屏演播、键盘翻页、计时器、激光笔、总览及讲义导出 | `excalidraw-app/presentation/` |
+| 本地批注 | 上游侧栏为试用推广入口 | 元素锚定与坐标插针、回复、解决／重开、状态和选中元素筛选、批注 JSON 导入导出 | `excalidraw-app/comments/` |
+| 完整项目与隔离 | 前一阶段分别保存画布、演示配置和批注 | 按 `documentId` 保存图形、图片、演示配置与批注；新建、命名、打开、下载及最近项目切换；保存状态与错误反馈 | `excalidraw-app/projects/` |
+| 按 Frame 审阅 | 前一阶段批注主要按状态筛选，演示与审阅分开操作 | 独立页面筛选、每页未解决数、下一未解决定位、从演示页转到审阅、含 SVG 和完整线程的 HTML 报告 | `excalidraw-app/review/` |
+| 原生文件导入衔接 | 原生 Open／拖放直接替换场景 | 新增可选 `onBeforeSceneLoad` SDK 钩子；本应用接管场景替换，将原生绘图作为独立本地项目打开 | `packages/excalidraw/`、`excalidraw-app/App.tsx` |
+
+演示与批注仍通过右侧边栏及命令面板进入；本轮在原有功能上补齐项目保存和审阅流转。详细模块职责与验证记录见[开发文档](./docs/DEVELOPMENT.md)。
 
 ## 3. 使用方式
 
-1. **演示模式闭环**：
-   - 点击画布右侧边栏顶部的 **Presentation（演示）** 图标（或按 `Ctrl/Cmd+K` 搜索 `New 16:9 slide frame` / `新建幻灯片`）。
-   - 点击 **New Slide** 快速生成 `16:9` 或 `4:3` 标准 Frame，并在其中绘制内容。
-   - 在侧栏拖拽调整播放顺序、勾选隐藏跳过某页、填写每页演讲者备注，或点击 **Export Handout** 导出多页讲义。
-   - 点击 **Start Presentation** 进入演播模式：支持 `← / → / Space / Home / End` 翻页、`N` 开关备注、`L` 开关激光笔、`G` 打开总览网格、`F` 切换浏览器全屏、`Esc` 退出并恢复原画布视口。
-2. **画布批注审阅闭环**：
-   - 点击右侧边栏 **Comments（批注）** 图标，可修改本地审阅者昵称。
-   - **元素批注**：选中画布上任意图形，点击 **Comment Selected** 撰写并发布，拖动该图形时图钉将实时跟随。
-   - **画布插针**：点击 **Pin on Canvas**（或命令面板 `Place comment pin`），在画布任意位置落点添加批注。
-   - 在侧栏或画布图钉气泡中回复、切换 **Resolve / Reopen**、按状态筛选，或使用 **Export / Import** 导出导入 `.json` 审阅包。
+### 本地项目与离线移交
+
+1. 从主菜单点击 **Projects**，或打开右侧边栏的 Projects 页；点击 **New project** 新建项目，在 **Project name** 中修改名称。
+2. 绘制图形、插入图片、编排演示页并添加批注。侧栏显示 **Saving locally…／Saved locally**；保存出错时显示错误和 **Retry save**。
+3. 点击 **Download project** 下载 `.excalidraw-project.json`，其中包含画布元素、所用图片数据、演示顺序与备注、批注及回复。
+4. 在另一台设备运行本改进版应用，通过 **Projects → Open project** 打开该包。通过 **Recent projects** 切换当前浏览器已保存的项目。
+5. 审阅者可以下载更新后的完整项目，也可以只导出批注 JSON。作者应先打开对应项目，再导入批注 JSON 以合并线程；此操作不合并双方的画布修改。
+
+完整项目包的大小上限为 **50 MB（50 × 1024 × 1024 字节）**，包含内嵌图片的 UTF-8 JSON。浏览器本地存储不等于文件备份，清除站点数据会影响本地项目；需要保留的成果请下载项目包。处于上游实时协作会话时，先退出协作，再使用本地项目的新建、切换和下载功能。
+
+可以在一个标签页中切换多个本地项目。**同一 `documentId` 的项目请勿在多个标签页同时编辑**：本地存储没有冲突合并，最后保存的版本会覆盖之前的版本。各标签页分别记住当前项目，并不意味着同一文档支持并发编辑。
+
+原生 `.excalidraw` 文件仍通过编辑器原有的 **Open**／文件拖放入口打开和保存；本改进版将其作为新项目导入，批注与演示附加数据从空配置开始。完整项目包则使用 **Open project**，不要将它当作标准 `.excalidraw` 文件交给上游编辑器。
+
+### Frame 幻灯片演示
+
+1. 打开 **Presentation**，点击 **New Slide** 创建 `16:9` 或 `4:3` Frame，并在其中绘图。
+2. 拖拽或使用按钮调整页序，隐藏不播放的页面，填写 **Speaker Notes**。**Export Handout** 导出多页讲义。
+3. 点击 **Start Presentation**；支持 `← / → / Space / Home / End` 翻页、`N` 备注、`L` 激光笔、`G` 总览、`F` 浏览器全屏和 `Esc` 退出。退出时恢复进入前的主要视口与编辑模式设置。
+4. 命令面板 `Ctrl/Cmd+K` 可搜索 `Start presentation`、`New 16:9 slide frame` 等指令。
+
+### 批注与按页审阅
+
+1. 打开 **Comments**，填写本地审阅者昵称。选中图形后用 **Comment Selected** 添加元素批注，或用 **Pin on Canvas** 在任意坐标插针。
+2. 使用 **Page** 选择某个 Frame 或 **Unassigned**；原有 **All／Open／Resolved／Selected** 状态筛选仍可组合使用。
+3. 点击 **Next Open** 定位当前页面范围内的下一条未解决批注，回复后使用 **Resolve／Reopen** 更新状态。
+4. Presentation 每页的 **Review** 按钮显示未解决数量，并打开该页的 Comments。坐标落在多个重叠 Frame、目标已删除等不能明确归页的批注保留在 **Unassigned**，显示相应原因。
+5. **Export JSON／Import JSON** 交换批注线程；**Export Report** 下载包含所有页面 SVG、批注、回复、状态与未归页部分的 HTML 审阅报告。报告导出不受当前页面或状态筛选限制，可用浏览器打开并打印。
 
 ## 4. 技术栈
 
-- **前端框架与语言**：React 19、TypeScript 5.9（严格模式）、Vite 5、SCSS
-- **状态与本地持久化**：Jotai（复用 `appJotaiStore`）、IndexedDB（复用 `idb-keyval`，不新增任何第三方依赖）
-- **核心图形与视口能力**：复用 `@excalidraw/excalidraw`、`@excalidraw/element`、`@excalidraw/common`
-- **质量保障**：Vitest 3 + React Testing Library、ESLint、Prettier、Playwright Chromium 端到端验证
+- React 19、TypeScript 5.9、Vite 5、SCSS。
+- Jotai 应用状态、IndexedDB／idb-keyval 本地保存，复用现有依赖。
+- 复用 Excalidraw 的图形、视口、SVG 导出及文件序列化接口。
+- Vitest、React Testing Library、ESLint、Prettier 与浏览器回归检查。
 
 ## 5. 运行环境与启动步骤
 
-### 环境要求
-
-- **Node.js**：`>= 22.13.0`（Windows 环境下**强烈推荐 Node 22.x LTS，如 `v22.14.0`**，以规避部分 Node 24 版本在 Windows 下执行 pnpm v11 并发解包时的兼容性问题）
-- **pnpm**：`>= 11.0.0`（仓库锁定 `pnpm@11.28.12`）
-
-### 本地启动（零后端依赖，开箱即用）
+- **Node.js**：`>= 22.13.0`；本地开发建议 Node 22.x LTS，例如 `v22.14.0`。前一阶段在 Windows 的部分 Node 24 环境中遇到 pnpm 解包问题，故保留 Node 22 的运行建议。
+- **pnpm**：`>= 11.0.0`，仓库声明 `pnpm@11.28.12`。
 
 ```bash
-# 1. 克隆仓库
 git clone https://github.com/PyCmgMagic/excalidraw.git
 cd excalidraw
-
-# 2. 安装依赖
 pnpm install
-
-# 3. 启动本地开发服务器（默认访问 http://localhost:3000）
 pnpm start
 ```
 
-### 验证测试与生产构建
+开发服务器默认地址为 `http://localhost:3000`，以终端实际输出为准。本次本地项目和审阅流程不需要专用后端；上游联网服务的配置要求不在此声明范围内。
 
 ```bash
-# TypeScript 全仓库类型检查
+# 全仓库类型检查
 pnpm test:typecheck
 
-# 运行本队新增单测、集成测试及全部既有 App 测试
-pnpm vitest run excalidraw-app/presentation/slideUtils.test.ts excalidraw-app/comments/commentUtils.test.ts excalidraw-app/tests/openFeatures.test.tsx excalidraw-app/tests/appRoutes.test.ts excalidraw-app/tests/LanguageList.test.tsx excalidraw-app/tests/MobileMenu.test.tsx excalidraw-app/tests/firebase.test.ts excalidraw-app/tests/collab.test.tsx
+# 本地项目、审阅、演示、批注、应用及原生导入钩子的定向回归
+pnpm vitest run excalidraw-app/projects excalidraw-app/review excalidraw-app/comments excalidraw-app/presentation excalidraw-app/tests packages/excalidraw/tests/beforeSceneLoad.test.tsx
 
 # 生产构建
 pnpm build
 ```
 
-更多架构图、数据模型、关键技术难点与测试报告详见开发文档：[docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md)。
+## 6. 原始来源、第三方资源与许可证
 
-## 6. 原始项目来源、第三方资源与许可证声明
+- 原始项目：[excalidraw/excalidraw](https://github.com/excalidraw/excalidraw)，基准分支 `master`，基准提交 `30a4c631a5e4ffc1c1f9dab6a54b6dca495bc676`。
+- 本队仓库：[PyCmgMagic/excalidraw](https://github.com/PyCmgMagic/excalidraw)。
+- 保留上游 MIT 许可证及版权声明，完整文本见 [LICENSE](./LICENSE)。
+- 当前改进复用仓库已有的 React、Jotai、idb-keyval、nanoid、clsx 等依赖。本轮未增加模型服务或数据集；具体依赖及其许可证以包清单、锁文件和各依赖声明为准。
 
-- **原始开源项目**：[excalidraw/excalidraw](https://github.com/excalidraw/excalidraw)（基准分支 `master`，基准提交 `30a4c631a5e4ffc1c1f9dab6a54b6dca495bc676`）
-- **开源许可证**：本项目延续并严格遵守上游 **MIT License**，完整许可证文本见 [LICENSE](./LICENSE)。
-- **第三方依赖**：本队改进功能全部复用上游已声明依赖（React、Jotai、idb-keyval、nanoid、clsx 等），**未引入额外第三方源码、模型或数据集**，不存在知识产权侵权风险。
+## 7. AI 工具使用声明
 
-## 7. AI 工具使用声明（独立声明）
+- **工具**：前期记录包含 Antigravity 与 OpenAI Codex；本轮使用 OpenAI Codex 进行源码研究、方案细化、实现、测试与文档更新。
+- **使用环节**：核对已有演示与批注能力；设计项目包、文档隔离及 Frame 归页规则；实现应用入口和可选 SDK 导入钩子；编写格式校验、异步存储、侧栏交互和报告转义测试；辅助代码检查与问题修复。
+- **人机协作方式**：参赛者确定比赛方向、上游项目和本轮实施范围；AI 在约定模块边界内完成开发与自检。源码与测试供团队继续审阅，成员实际贡献、人工验收和最终提交记录应依据真实执行情况补充，不以 AI 自检代替人工已验收的声明。
 
-- **所用 AI 工具**：
-  - **Antigravity**：用于需求与评分标准拆解、Excalidraw 源码架构调研、模块接口契约设计、代码审查（Code Review）、环境排障与开发文档整理。
-  - **OpenAI Codex CLI（`v0.173.0`，模型 `gpt-6.2-astra`）**：用于按架构契约并行编写演示模式与批注审阅模块代码、Vitest 单元测试、应用集成及 Chromium 端到端回归自检。
-- **使用环节**：上游代码分析、模块设计与类型契约制定、组件与工具函数编码、单元测试与浏览器自检、Bug 定位（如命令面板与插针模式 `Esc` 冲突修复）及文档编写。
-- **人机协作方式**：由参赛者主导核心产品选题、双赛道隔离策略、架构边界决策（零修改 `packages/*`、独立 IndexedDB 兼容原版格式）、分阶段验收标准与 Git 提交推送节奏；AI 工具在明确的文件白名单与契约约束下执行实质性开发、测试与回归校验，所有关键改动均经审查与实际运行验证后合入。
+## 8. 本轮验证
+
+**待主线程最终验证。** 本轮测试总数、执行命令、类型／格式检查、构建和浏览器结果将在[开发文档的验证章节](./docs/DEVELOPMENT.md#7-验证记录)中填写。前一阶段的 91 项记录属于历史定向验证，不代表本轮全量结果。
 
 ---
 

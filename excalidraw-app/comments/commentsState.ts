@@ -4,6 +4,10 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { appJotaiStore, atom } from "../app-jotai";
+import {
+  getActiveDocumentId,
+  persistenceErrorAtom,
+} from "../projects/documentContext";
 
 import {
   addReplyToThread,
@@ -46,15 +50,87 @@ export const pendingDraftAnchorAtom = atom(
   },
 );
 
+let stateDocumentId = getActiveDocumentId();
+let generation = 0;
 let hydration: Promise<void> | undefined;
+let saveQueue: Promise<void> = Promise.resolve();
+const saveError =
+  "Could not save comments. Your changes are still in this session.";
+
+const clearCommentInteraction = () => {
+  appJotaiStore.set(pendingDraftAnchorAtom, null);
+  appJotaiStore.set(activeCommentIdAtom, null);
+  appJotaiStore.set(isPlacingCommentAtom, false);
+  appJotaiStore.set(showCommentPinsAtom, true);
+  appJotaiStore.set(commentsFilterAtom, "all");
+};
+
+const ensureCurrentDocument = () => {
+  const documentId = getActiveDocumentId();
+  if (stateDocumentId !== documentId) {
+    stateDocumentId = documentId;
+    generation++;
+    hydration = undefined;
+    appJotaiStore.set(commentThreadsAtom, []);
+    appJotaiStore.set(commentsHydratedAtom, false);
+    clearCommentInteraction();
+  }
+  return documentId;
+};
+
+const currentThreads = () => {
+  ensureCurrentDocument();
+  return appJotaiStore.get(commentThreadsAtom);
+};
+
+const queueSave = (threads: readonly CommentThread[], documentId: string) => {
+  // Serialize snapshots so a slower old write cannot overwrite a newer edit.
+  const write = saveQueue
+    .catch(() => {})
+    .then(async () => {
+      try {
+        await saveCommentThreads(threads, documentId);
+        if (appJotaiStore.get(persistenceErrorAtom) === saveError) {
+          appJotaiStore.set(persistenceErrorAtom, null);
+        }
+      } catch (error) {
+        appJotaiStore.set(persistenceErrorAtom, saveError);
+        throw error;
+      }
+    });
+  saveQueue = write;
+  // UI mutations do not await writes; flushComments still receives rejection.
+  void write.catch(() => {});
+  return write;
+};
+
+export const replaceCommentsForDocument = (threads: CommentThread[]): void => {
+  stateDocumentId = getActiveDocumentId();
+  generation++;
+  hydration = undefined;
+  appJotaiStore.set(commentThreadsAtom, [...threads]);
+  appJotaiStore.set(commentsHydratedAtom, true);
+  clearCommentInteraction();
+};
 
 export const hydrateComments = (ownerDocument?: Document): Promise<void> => {
+  const documentId = ensureCurrentDocument();
+  if (appJotaiStore.get(commentsHydratedAtom)) {
+    return Promise.resolve();
+  }
   if (!hydration) {
+    const startedGeneration = generation;
     appJotaiStore.set(
       commentAuthorAtom,
       loadCommentAuthor(getCommentAuthorStorage(ownerDocument)),
     );
-    hydration = loadCommentThreads().then((stored) => {
+    hydration = loadCommentThreads(documentId).then((stored) => {
+      if (
+        startedGeneration !== generation ||
+        documentId !== getActiveDocumentId()
+      ) {
+        return;
+      }
       // A pin can be posted or a bundle imported while IndexedDB is opening.
       const pending = appJotaiStore.get(commentThreadsAtom);
       const threads = pending.length
@@ -63,17 +139,31 @@ export const hydrateComments = (ownerDocument?: Document): Promise<void> => {
       appJotaiStore.set(commentThreadsAtom, threads);
       appJotaiStore.set(commentsHydratedAtom, true);
       if (pending.length) {
-        return saveCommentThreads(threads);
+        return queueSave(threads, documentId).catch(() => {});
       }
     });
   }
   return hydration;
 };
 
+export const flushComments = async (): Promise<void> => {
+  const documentId = ensureCurrentDocument();
+  const startedGeneration = generation;
+  await hydrateComments();
+  if (
+    startedGeneration !== generation ||
+    documentId !== getActiveDocumentId()
+  ) {
+    return;
+  }
+  await queueSave(appJotaiStore.get(commentThreadsAtom), documentId);
+};
+
 const commitThreads = (threads: CommentThread[]) => {
+  const documentId = ensureCurrentDocument();
   appJotaiStore.set(commentThreadsAtom, threads);
   if (appJotaiStore.get(commentsHydratedAtom)) {
-    void saveCommentThreads(threads);
+    void queueSave(threads, documentId);
   } else {
     void hydrateComments();
   }
@@ -97,7 +187,7 @@ export const createCommentFromDraft = (
   if (!content.trim()) {
     return null;
   }
-  const threads = appJotaiStore.get(commentThreadsAtom);
+  const threads = currentThreads();
   let number = getNextCommentNumber(threads);
   if (!Number.isSafeInteger(number)) {
     // A bundle can already contain the largest representable display number.
@@ -142,7 +232,7 @@ const updateThread = (
   threadId: string,
   update: (thread: CommentThread) => CommentThread,
 ) => {
-  const threads = appJotaiStore.get(commentThreadsAtom);
+  const threads = currentThreads();
   const index = threads.findIndex((thread) => thread.id === threadId);
   if (index >= 0) {
     const next = threads.slice();
@@ -169,7 +259,7 @@ export const toggleResolveComment = (threadId: string): void => {
 };
 
 export const deleteComment = (threadId: string): void => {
-  const threads = appJotaiStore.get(commentThreadsAtom);
+  const threads = currentThreads();
   const next = threads.filter((thread) => thread.id !== threadId);
   if (next.length !== threads.length) {
     commitThreads(next);
@@ -185,7 +275,7 @@ export const importCommentThreads = (rawJson: string) => {
     return parsed;
   }
   const { threads, addedCount, updatedCount } = mergeImportedThreads(
-    appJotaiStore.get(commentThreadsAtom),
+    currentThreads(),
     parsed.threads,
   );
   if (addedCount || updatedCount) {

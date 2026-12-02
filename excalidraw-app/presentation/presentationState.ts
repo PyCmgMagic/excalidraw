@@ -13,6 +13,10 @@ import type {
 } from "@excalidraw/excalidraw/types";
 
 import { appJotaiStore, atom } from "../app-jotai";
+import {
+  getActiveDocumentId,
+  persistenceErrorAtom,
+} from "../projects/documentContext";
 
 import {
   computeNewSlideRect,
@@ -47,13 +51,88 @@ export const presentationConfigAtom = atom(createDefaultPresentationConfig());
 export const presentationSessionAtom = atom(inactiveSession);
 export const presentationHydratedAtom = atom(false);
 
+let stateDocumentId = getActiveDocumentId();
+let generation = 0;
 let hydration: Promise<void> | undefined;
-const currentConfig = () => appJotaiStore.get(presentationConfigAtom);
+let saveQueue: Promise<void> = Promise.resolve();
+const saveError =
+  "Could not save presentation settings. Your changes are still in this session.";
+
+const queueSave = (config: PresentationConfig, documentId: string) => {
+  const write = saveQueue
+    .catch(() => {})
+    .then(async () => {
+      try {
+        await savePresentationConfig(config, documentId);
+        if (appJotaiStore.get(persistenceErrorAtom) === saveError) {
+          appJotaiStore.set(persistenceErrorAtom, null);
+        }
+      } catch (error) {
+        appJotaiStore.set(persistenceErrorAtom, saveError);
+        throw error;
+      }
+    });
+  saveQueue = write;
+  void write.catch(() => {});
+  return write;
+};
+
+const scheduleSave = debounce(
+  (config: PresentationConfig, documentId: string) => {
+    void queueSave(config, documentId);
+  },
+  200,
+);
+
+const ensureCurrentDocument = () => {
+  const documentId = getActiveDocumentId();
+  if (stateDocumentId !== documentId) {
+    stateDocumentId = documentId;
+    generation++;
+    hydration = undefined;
+    scheduleSave.cancel();
+    appJotaiStore.set(
+      presentationConfigAtom,
+      createDefaultPresentationConfig(),
+    );
+    appJotaiStore.set(presentationHydratedAtom, false);
+    appJotaiStore.set(presentationSessionAtom, inactiveSession);
+  }
+  return documentId;
+};
+
+const currentConfig = () => {
+  ensureCurrentDocument();
+  return appJotaiStore.get(presentationConfigAtom);
+};
+
+export const replacePresentationForDocument = (
+  config: PresentationConfig,
+): void => {
+  stateDocumentId = getActiveDocumentId();
+  generation++;
+  hydration = undefined;
+  scheduleSave.cancel();
+  appJotaiStore.set(presentationConfigAtom, config);
+  appJotaiStore.set(presentationHydratedAtom, true);
+  appJotaiStore.set(presentationSessionAtom, inactiveSession);
+};
 
 export const hydratePresentationConfig = (): Promise<void> => {
+  const documentId = ensureCurrentDocument();
+  if (appJotaiStore.get(presentationHydratedAtom)) {
+    return Promise.resolve();
+  }
   if (!hydration) {
+    const startedGeneration = generation;
     const initial = currentConfig();
-    hydration = loadPresentationConfig().then((loaded) => {
+    hydration = loadPresentationConfig(documentId).then((loaded) => {
+      if (
+        startedGeneration !== generation ||
+        documentId !== getActiveDocumentId()
+      ) {
+        return;
+      }
       if (currentConfig() === initial) {
         appJotaiStore.set(presentationConfigAtom, loaded);
       }
@@ -63,12 +142,24 @@ export const hydratePresentationConfig = (): Promise<void> => {
   return hydration;
 };
 
-const scheduleSave = debounce(savePresentationConfig, 200);
+export const flushPresentation = async (): Promise<void> => {
+  const documentId = ensureCurrentDocument();
+  const startedGeneration = generation;
+  await hydratePresentationConfig();
+  if (
+    startedGeneration !== generation ||
+    documentId !== getActiveDocumentId()
+  ) {
+    return;
+  }
+  scheduleSave.cancel();
+  await queueSave(currentConfig(), documentId);
+};
 
 export const persistPresentationConfig = (next: PresentationConfig): void => {
   if (currentConfig() !== next) {
     appJotaiStore.set(presentationConfigAtom, next);
-    scheduleSave(next);
+    scheduleSave(next, getActiveDocumentId());
   }
 };
 

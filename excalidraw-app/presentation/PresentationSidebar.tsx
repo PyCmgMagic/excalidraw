@@ -19,6 +19,13 @@ import type {
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { appJotaiStore, useAtomValue } from "../app-jotai";
+import {
+  commentThreadsAtom,
+  commentsHydratedAtom,
+  hydrateComments,
+} from "../comments/commentsState";
+import { getFrameReviewStats } from "../review/frameReview";
+import { reviewFrame } from "../review/reviewState";
 
 import {
   createSlideFrame,
@@ -171,11 +178,21 @@ const IconButton = ({
 
 const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
   const config = useAtomValue(presentationConfigAtom, { store: appJotaiStore });
+  const threads = useAtomValue(commentThreadsAtom, { store: appJotaiStore });
+  const commentsHydrated = useAtomValue(commentsHydratedAtom, {
+    store: appJotaiStore,
+  });
   const [scene, setScene] = useState<SceneSnapshot | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const root = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (scene && root.current) {
+      void hydrateComments(root.current.ownerDocument);
+    }
+  }, [scene]);
 
   useEffect(() => {
     let previous: SceneSnapshot | null = null;
@@ -229,6 +246,10 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
     return children;
   }, [scene]);
   const activeCount = getActiveSlides(slides).length;
+  const reviewStats = useMemo(
+    () => getFrameReviewStats(threads, scene?.elements ?? []),
+    [threads, scene],
+  );
   const draggedIndex = slides.findIndex((slide) => slide.frame.id === dragging);
   const shouldAnimate = () =>
     !root.current?.ownerDocument.defaultView?.matchMedia?.(
@@ -416,6 +437,21 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
                   </span>
                 </button>
                 <div className="presentation-sidebar__actions">
+                  <button
+                    type="button"
+                    className="presentation-sidebar__review"
+                    disabled={!commentsHydrated}
+                    aria-label={`Review ${slide.title}: ${
+                      reviewStats.get(id)?.open ?? 0
+                    } open comments`}
+                    onClick={(event) =>
+                      reviewFrame(api, id, event.currentTarget.ownerDocument)
+                    }
+                  >
+                    Review (
+                    {commentsHydrated ? reviewStats.get(id)?.open ?? 0 : "…"}{" "}
+                    open)
+                  </button>
                   <IconButton
                     label={`Move ${slide.title} up`}
                     disabled={index === 0}

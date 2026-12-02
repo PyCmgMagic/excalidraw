@@ -1,0 +1,75 @@
+import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
+import type {
+  BinaryFiles,
+  ExcalidrawImperativeAPI,
+} from "@excalidraw/excalidraw/types";
+
+import { renderSlideSvg } from "../presentation/presentationState";
+import { getCanvasFrames } from "../presentation/slideUtils";
+
+import { buildReviewReportHtml } from "./reviewReport";
+
+import type { CommentThread } from "../comments/types";
+
+export const exportReviewReport = async (
+  api: ExcalidrawImperativeAPI,
+  threads: readonly CommentThread[],
+  ownerDocument: Document,
+): Promise<void> => {
+  const win = ownerDocument.defaultView;
+  if (!win) {
+    return;
+  }
+  try {
+    // Snapshot the whole export before SVG rendering yields to editor changes.
+    const snapshot: {
+      elements: NonDeletedExcalidrawElement[];
+      files: BinaryFiles;
+      threads: CommentThread[];
+    } = JSON.parse(
+      JSON.stringify({
+        elements: api.getSceneElements(),
+        files: api.getFiles(),
+        threads,
+      }),
+    );
+    const { viewBackgroundColor, name } = api.getAppState();
+    const generatedAt = Date.now();
+    const frameSvgs = new Map<string, string>();
+    for (const frame of getCanvasFrames(snapshot.elements)) {
+      frameSvgs.set(
+        frame.id,
+        await renderSlideSvg(
+          frame,
+          snapshot.elements,
+          snapshot.files,
+          viewBackgroundColor,
+          ownerDocument,
+        ),
+      );
+    }
+    const html = buildReviewReportHtml({
+      elements: snapshot.elements,
+      threads: snapshot.threads,
+      frameSvgs,
+      title: name?.trim() || "Canvas review",
+      generatedAt,
+    });
+    const blob = new win.Blob([html], { type: "text/html;charset=utf-8" });
+    const url = win.URL.createObjectURL(blob);
+    const link = ownerDocument.createElement("a");
+    link.href = url;
+    link.download = "excalidraw-review.html";
+    ownerDocument.body.append(link);
+    try {
+      link.click();
+    } finally {
+      link.remove();
+      win.setTimeout(() => win.URL.revokeObjectURL(url), 60_000);
+    }
+    api.setToast({ message: "Review report exported" });
+  } catch (error) {
+    console.warn("Could not export the review report", error);
+    api.setToast({ message: "Could not export the review report" });
+  }
+};

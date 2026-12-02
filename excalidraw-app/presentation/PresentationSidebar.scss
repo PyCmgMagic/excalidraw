@@ -246,6 +246,13 @@
     gap: 0.125rem;
   }
 
+  button.presentation-sidebar__review {
+    margin-inline-end: auto;
+    color: var(--color-on-primary-container);
+    background: var(--color-surface-primary-container);
+    font-size: 0.75rem;
+  }
+
   button.presentation-sidebar__icon-button {
     min-width: 2rem;
     min-height: 2rem;
