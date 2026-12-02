@@ -59,6 +59,7 @@
     "handoutWithNotesFilename": "演示讲义-含演讲者备注.html"
   },
   "comments": {
+    "includeInSceneFile": "在 .excalidraw 文件中包含批注",
     "tabLabel": "画布批注",
     "pinCommand": "在画布上添加批注图钉",
     "togglePinsCommand": "显示或隐藏批注图钉",

@@ -152,11 +152,13 @@ import "./index.scss";
 import { ExcalidrawPlusPromoBanner } from "./components/ExcalidrawPlusPromoBanner";
 import { AppSidebar } from "./components/AppSidebar";
 import { CommentPinsOverlay } from "./comments/CommentPinsOverlay";
+import { SceneFileCommentsOption } from "./comments/SceneFileCommentsOption";
 import {
   activeCommentIdAtom,
   isPlacingCommentAtom,
   pendingDraftAnchorAtom,
   setCommentsScene,
+  commentSceneFileData,
   showCommentPinsAtom,
 } from "./comments/commentsState";
 import { PresentationOverlay } from "./presentation/PresentationOverlay";
@@ -1071,6 +1073,7 @@ const ExcalidrawWrapper = () => {
         userToFollow={userToFollow}
         onChange={onChange}
         onExport={onExport}
+        sceneFileData={commentSceneFileData}
         initialData={initialStatePromiseRef.current.promise}
         isCollaborating={isCollaborating}
         onPointerUpdate={collabAPI?.onPointerUpdate}
@@ -1079,6 +1082,7 @@ const ExcalidrawWrapper = () => {
             toggleTheme: true,
             export: {
               onExportToBackend,
+              renderSaveFileOptions: () => <SceneFileCommentsOption />,
               renderCustomUI: excalidrawAPI
                 ? (elements, appState, files) => {
                     return (

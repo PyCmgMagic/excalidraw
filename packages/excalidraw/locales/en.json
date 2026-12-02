@@ -861,6 +861,7 @@
     "handoutWithNotesFilename": "presentation-handout-with-notes.html"
   },
   "comments": {
+    "includeInSceneFile": "Include comments in .excalidraw file",
     "tabLabel": "Canvas comments",
     "pinCommand": "Place comment pin",
     "togglePinsCommand": "Toggle comment pins",

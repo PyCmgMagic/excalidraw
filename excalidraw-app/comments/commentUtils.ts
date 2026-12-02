@@ -188,6 +188,21 @@ export const isCommentThread = (value: unknown): value is CommentThread =>
   value.replies.every(isReply) &&
   new Set(value.replies.map((reply) => reply.id)).size === value.replies.length;
 
+export const getEmbeddedCommentThreads = (
+  customData: unknown,
+): CommentThread[] => {
+  if (!isRecord(customData)) {
+    return [];
+  }
+  const review = customData.excalidrawComments;
+  return isRecord(review) &&
+    review.version === 1 &&
+    Array.isArray(review.threads) &&
+    review.threads.every(isCommentThread)
+    ? review.threads
+    : [];
+};
+
 export const parseCommentsBundle = (
   rawJson: string,
 ):

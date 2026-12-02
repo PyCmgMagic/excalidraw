@@ -10,6 +10,7 @@ import {
   addReplyToThread,
   createCommentThread,
   getElementCommentAnchor,
+  getEmbeddedCommentThreads,
   getNextCommentNumber,
   mergeImportedThreads,
   parseCommentsBundle,
@@ -30,6 +31,7 @@ import type {
 } from "./types";
 
 export const commentThreadsAtom = atom<CommentThread[]>([]);
+export const includeCommentsInFileAtom = atom(false);
 export const commentsSceneKeyAtom = atom<string | null>(null);
 export const commentsHydratedAtom = atom(false);
 export const commentsFilterAtom = atom<CommentsFilter>("all");
@@ -55,6 +57,9 @@ type CommentsScene = {
   checkedElements: boolean;
 };
 let activeScene: CommentsScene | undefined;
+// The native file loader reports the incoming scene before React activates it.
+let incomingReview: { canvasId: string; threads: CommentThread[] } | null =
+  null;
 const loading = new Map<string, Promise<void>>();
 
 const trackSceneLoad = (scene: CommentsScene, work: Promise<void>) => {
@@ -104,13 +109,16 @@ export const setCommentsScene = (
   const scene: CommentsScene = {
     key: sceneKey,
     ready: Promise.resolve(),
-    pending: null,
+    pending:
+      incomingReview?.canvasId === sceneKey ? incomingReview.threads : null,
     checkedElements: elements.length > 0,
   };
   activeScene = scene;
+  incomingReview = null;
   appJotaiStore.set(commentsSceneKeyAtom, sceneKey);
   appJotaiStore.set(commentsHydratedAtom, false);
-  appJotaiStore.set(commentThreadsAtom, []);
+  appJotaiStore.set(commentThreadsAtom, scene.pending ?? []);
+  appJotaiStore.set(includeCommentsInFileAtom, false);
   appJotaiStore.set(activeCommentIdAtom, null);
   appJotaiStore.set(isPlacingCommentAtom, false);
   appJotaiStore.set(pendingDraftAnchorAtom, null);
@@ -256,6 +264,44 @@ export const deleteComment = (threadId: string): void => {
   }
 };
 
+export const commentSceneFileData = {
+  getForSave(canvasId: string | null) {
+    if (
+      !canvasId ||
+      canvasId !== activeScene?.key ||
+      !appJotaiStore.get(includeCommentsInFileAtom)
+    ) {
+      return;
+    }
+    const threads = appJotaiStore.get(commentThreadsAtom);
+    if (threads.length) {
+      return { excalidrawComments: { version: 1, threads } };
+    }
+  },
+  onOpen(canvasId: string, customData: unknown) {
+    const threads = getEmbeddedCommentThreads(customData);
+    if (!threads.length) {
+      return;
+    }
+    if (activeScene?.key === canvasId) {
+      mergeCommentThreads(threads);
+    } else {
+      incomingReview = { canvasId, threads };
+    }
+  },
+};
+
+const mergeCommentThreads = (incoming: CommentThread[]) => {
+  const { threads, addedCount, updatedCount } = mergeImportedThreads(
+    appJotaiStore.get(commentThreadsAtom),
+    incoming,
+  );
+  if (addedCount || updatedCount) {
+    commitThreads(threads);
+  }
+  return { ok: true as const, addedCount, updatedCount };
+};
+
 export const importCommentThreads = (
   rawJson: string,
   targetScene: string | null,
@@ -278,14 +324,7 @@ export const importCommentThreads = (
   ) {
     return { ok: false as const, error: t("comments.importCancelled") };
   }
-  const { threads, addedCount, updatedCount } = mergeImportedThreads(
-    appJotaiStore.get(commentThreadsAtom),
-    parsed.threads,
-  );
-  if (addedCount || updatedCount) {
-    commitThreads(threads);
-  }
-  return { ok: true as const, addedCount, updatedCount };
+  return mergeCommentThreads(parsed.threads);
 };
 
 export const focusCommentOnCanvas = (
