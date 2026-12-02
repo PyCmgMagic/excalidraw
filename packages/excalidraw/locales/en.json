@@ -802,6 +802,9 @@
     "mmb": "Scroll wheel"
   },
   "presentation": {
+    "presenterView": "Presenter view",
+    "presentationEnded": "Presentation ended",
+    "presenterBlocked": "Allow pop-ups for this site to open presenter view.",
     "tabLabel": "Presentation slides",
     "startCommand": "Start presentation",
     "newSlideCommand": "New 16:9 slide frame",

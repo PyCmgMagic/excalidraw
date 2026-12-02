@@ -1,5 +1,8 @@
 {
   "presentation": {
+    "presenterView": "演讲者视图",
+    "presentationEnded": "演示已结束",
+    "presenterBlocked": "请允许此网站打开弹窗，再打开演讲者视图。",
     "tabLabel": "幻灯片演示",
     "startCommand": "开始演示",
     "newSlideCommand": "新建 16:9 幻灯片",

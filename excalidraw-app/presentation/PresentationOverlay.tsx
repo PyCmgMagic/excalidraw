@@ -17,6 +17,7 @@ import {
   fullscreenIcon,
   gridIcon,
   laserPointerToolIcon,
+  presentationIcon,
   stickyNoteToolIcon,
 } from "@excalidraw/excalidraw/components/icons";
 
@@ -25,6 +26,8 @@ import { useI18n } from "@excalidraw/excalidraw/i18n";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { appJotaiStore, useAtomValue } from "../app-jotai";
+
+import { PresenterWindow, usePresenterWindow } from "./PresenterWindow";
 
 import {
   exitPresentation,
@@ -82,6 +85,7 @@ const PresentationHUD = ({
 }) => {
   const { t, langCode } = useI18n();
   const root = useRef<HTMLDivElement>(null);
+  const presenter = usePresenterWindow();
   const overview = useRef<HTMLDialogElement>(null);
   const notesId = useId();
   const overviewId = useId();
@@ -138,6 +142,20 @@ const PresentationHUD = ({
     },
     [slides, goTo],
   );
+
+  const openPresenter = () => {
+    const doc = root.current?.ownerDocument;
+    if (doc && presenter.open(doc)) {
+      if (appJotaiStore.get(presentationSessionAtom).showNotes) {
+        togglePanel("showNotes");
+      }
+    } else {
+      api.setToast({
+        message: t("presentation.presenterBlocked"),
+        duration: 5000,
+      });
+    }
+  };
 
   // A collaborative edit can hide or delete the frame during playback.
   useEffect(() => {
@@ -368,6 +386,15 @@ const PresentationHUD = ({
           <div className="presentation-hud__tools">
             <button
               type="button"
+              aria-label={t("presentation.presenterView")}
+              title={t("presentation.presenterView")}
+              aria-pressed={!!presenter.target}
+              onClick={openPresenter}
+            >
+              {presentationIcon}
+            </button>
+            <button
+              type="button"
               aria-label={t("presentation.laser")}
               title={t("presentation.shortcut", {
                 action: t("presentation.laser"),
@@ -440,6 +467,16 @@ const PresentationHUD = ({
           </div>
         </div>
       </div>
+      {presenter.target && slide && (
+        <PresenterWindow
+          target={presenter.target}
+          slide={slide}
+          total={slides.length}
+          timer={<ElapsedTimer startedAt={session.startedAt} />}
+          onStep={step}
+          onEnd={() => exitPresentation(api, root.current?.ownerDocument)}
+        />
+      )}
       <dialog
         ref={overview}
         id={overviewId}
