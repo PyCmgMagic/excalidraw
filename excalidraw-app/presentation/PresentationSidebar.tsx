@@ -30,121 +30,25 @@ import {
   presentationCanvasIdAtom,
   presentationConfigAtom,
   presentationHydratedAtom,
-  renderSlideSvg,
   setSlideAspectRatio,
   startPresentation,
   updateSlideMeta,
 } from "./presentationState";
 import {
   getActiveSlides,
-  getFrameContentSignature,
   resolveSlides,
   syncPresentationConfig,
 } from "./slideUtils";
 
 import "./PresentationSidebar.scss";
 
-import type { ResolvedSlide } from "./types";
+import { SlideThumbnail } from "./SlideThumbnail";
 
 type SceneSnapshot = {
   elements: readonly NonDeletedExcalidrawElement[];
   version: number;
   background: string;
   files: BinaryFiles;
-};
-
-type Thumbnail = { key: string; url: string };
-// Limit retained image data across sidebar tab switches. Editors are independent.
-const thumbnailCaches = new WeakMap<
-  ExcalidrawImperativeAPI,
-  Map<string, Thumbnail>
->();
-
-const SlideThumbnail = ({
-  api,
-  frame,
-  signature,
-}: {
-  api: ExcalidrawImperativeAPI;
-  frame: ResolvedSlide["frame"];
-  signature: string;
-}) => {
-  const container = useRef<HTMLSpanElement>(null);
-  const [visible, setVisible] = useState(false);
-  const [preview, setPreview] = useState<Thumbnail | undefined>(() =>
-    thumbnailCaches.get(api)?.get(frame.id),
-  );
-
-  useEffect(() => {
-    const node = container.current;
-    const ownerWindow = node?.ownerDocument.defaultView;
-    if (!node || !ownerWindow?.IntersectionObserver) {
-      setVisible(true);
-      return;
-    }
-    const observer = new ownerWindow.IntersectionObserver(
-      ([entry]) => setVisible(entry.isIntersecting),
-      { rootMargin: "100px" },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const doc = container.current?.ownerDocument;
-    const win = doc?.defaultView;
-    if (!visible || !doc || !win || preview?.key === signature) {
-      return;
-    }
-    let cancelled = false;
-    const timeout = win.setTimeout(async () => {
-      try {
-        const svg = await renderSlideSvg(
-          frame,
-          api.getSceneElements(),
-          api.getFiles(),
-          api.getAppState().viewBackgroundColor,
-          doc,
-        );
-        if (!cancelled) {
-          const image = {
-            key: signature,
-            url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
-          };
-          const cache =
-            thumbnailCaches.get(api) ?? new Map<string, Thumbnail>();
-          cache.delete(frame.id);
-          cache.set(frame.id, image);
-          if (cache.size > 48) {
-            const oldest = cache.keys().next();
-            if (!oldest.done) {
-              cache.delete(oldest.value);
-            }
-          }
-          thumbnailCaches.set(api, cache);
-          setPreview(image);
-        }
-      } catch {
-        if (!cancelled) {
-          setPreview({ key: signature, url: "" });
-        }
-      }
-    }, 160);
-    return () => {
-      cancelled = true;
-      win.clearTimeout(timeout);
-    };
-  }, [api, frame, signature, visible, preview?.key]);
-
-  return (
-    <span className="presentation-sidebar__thumbnail" ref={container}>
-      {preview?.url ? (
-        <img src={preview.url} alt="" draggable={false} />
-      ) : (
-        <span aria-hidden="true">{frameToolIcon}</span>
-      )}
-    </span>
-  );
 };
 
 const IconButton = ({
@@ -365,17 +269,6 @@ const SidebarEditor = ({
           {slides.map((slide, index) => {
             const id = slide.frame.id;
             const children = previews.get(id) ?? [];
-            const fileVersions = children.flatMap((el) => {
-              if (el.type !== "image" || !el.fileId) {
-                return [];
-              }
-              const file = scene.files[el.fileId];
-              return [file ? file.version ?? file.created : "missing"];
-            });
-            const signature = `${getFrameContentSignature(
-              slide.frame,
-              children,
-            )}|${fileVersions.join(",")}|${scene.background}`;
             const drop =
               id === dropTarget && draggedIndex >= 0 && draggedIndex !== index;
             return (
@@ -447,7 +340,8 @@ const SidebarEditor = ({
                   <SlideThumbnail
                     api={api}
                     frame={slide.frame}
-                    signature={signature}
+                    childrenInFrame={children}
+                    className="presentation-sidebar__thumbnail"
                   />
                   <span className="presentation-sidebar__title">
                     {slide.title}
