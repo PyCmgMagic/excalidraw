@@ -108,6 +108,8 @@ flowchart TB
 
 ---
 
+演示和批注的英文词条位于 `packages/excalidraw/locales/en.json`。这两个模块的简体中文词条由参赛 fork 在 `packages/excalidraw/locales/fork/zh-CN.json` 维护，选择简体中文时与上游词条一起加载。上游 Crowdin 同步可以独立更新原有翻译。
+
 ## 5. 测试、构建与端到端验证报告
 
 在 `Node v22.14.0` + `pnpm 11.28.12` 环境下完成全部自动化与真实浏览器验收：
@@ -117,7 +119,7 @@ flowchart TB
 | 演示模块单元测试 | `pnpm vitest run excalidraw-app/presentation/slideUtils.test.ts` | **34 / 34 通过** |
 | 批注模块单元测试 | `pnpm vitest run excalidraw-app/comments/commentUtils.test.ts` | **47 / 47 通过** |
 | 画布标识持久化测试 | `pnpm vitest run excalidraw-app/presentation/canvasPersistence.test.ts excalidraw-app/comments/sceneComments.test.ts` | **6 / 6 通过** |
-| 集成测试 + 全部现有 App 测试 | `pnpm vitest run excalidraw-app/tests/` | **11 / 11 通过**（含 `openFeatures.test.tsx`） |
+| 集成测试 + 全部现有 App 测试 | `pnpm vitest run excalidraw-app/tests/` | **12 / 12 通过**（含功能集成与界面文案检查） |
 | 上游核心包回归 | `pnpm vitest run packages/` | **155 个测试文件全部通过**（2959 项通过，47 项跳过，1 项 todo；与上游基线一致，无失败） |
 | 全仓库 TypeScript 类型检查 | `pnpm test:typecheck` (`tsc`) | **0 错误通过** |
 | ESLint 与 Prettier 规范检查 | `eslint --max-warnings=0` + `prettier --check` | **0 警告通过** |

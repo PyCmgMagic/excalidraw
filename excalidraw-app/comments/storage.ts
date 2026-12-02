@@ -111,9 +111,9 @@ export const loadCommentAuthor = (
   storage: Storage | null = getCommentAuthorStorage(),
 ): string => {
   try {
-    return storage?.getItem(AUTHOR_KEY)?.trim() || "Reviewer";
+    return storage?.getItem(AUTHOR_KEY)?.trim() || "";
   } catch {
-    return "Reviewer";
+    return "";
   }
 };
 
@@ -122,7 +122,7 @@ export const saveCommentAuthor = (
   storage: Storage | null = getCommentAuthorStorage(),
 ): void => {
   try {
-    storage?.setItem(AUTHOR_KEY, author.trim() || "Reviewer");
+    storage?.setItem(AUTHOR_KEY, author.trim());
   } catch (error) {
     console.warn("Unable to save comment author", error);
   }

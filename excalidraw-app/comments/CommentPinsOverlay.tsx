@@ -1,3 +1,4 @@
+import { useI18n } from "@excalidraw/excalidraw/i18n";
 import {
   sceneCoordsToViewportCoords,
   useExcalidrawAPI,
@@ -31,10 +32,11 @@ import type { CommentThread, PendingDraftAnchor } from "./types";
 const store = { store: appJotaiStore };
 
 const ThreadConversation = ({ thread }: { thread: CommentThread }) => {
+  const { t } = useI18n();
   const [reply, setReply] = useState("");
   return (
     <>
-      <ol className="comment-pin-replies" aria-label="Replies">
+      <ol className="comment-pin-replies" aria-label={t("comments.replies")}>
         {thread.replies.map((item) => (
           <li key={item.id}>
             <div>
@@ -55,18 +57,18 @@ const ThreadConversation = ({ thread }: { thread: CommentThread }) => {
         }}
       >
         <textarea
-          aria-label={`Reply to comment #${thread.number}`}
-          placeholder="Write a reply…"
+          aria-label={t("comments.replyTo", { number: thread.number })}
+          placeholder={t("comments.writeReply")}
           rows={2}
           value={reply}
           onChange={(event) => setReply(event.target.value)}
         />
         <div className="comment-pin-actions">
           <button type="button" onClick={() => toggleResolveComment(thread.id)}>
-            {thread.resolved ? "Reopen" : "Resolve"}
+            {thread.resolved ? t("comments.reopen") : t("comments.resolve")}
           </button>
           <button type="submit" disabled={!reply.trim()}>
-            Reply
+            {t("comments.reply")}
           </button>
         </div>
       </form>
@@ -79,6 +81,7 @@ export const CommentPinsOverlay = ({
 }: {
   hidden?: boolean;
 }) => {
+  const { t, langCode } = useI18n();
   const api = useExcalidrawAPI();
   const threads = useAtomValue(commentThreadsAtom, store);
   const showPins = useAtomValue(showCommentPinsAtom, store);
@@ -179,9 +182,17 @@ export const CommentPinsOverlay = ({
         if (item === thread) {
           anchor = point;
         }
-        const label = `Comment #${item.number}, ${
-          item.resolved ? "resolved" : "open"
-        }${pos.orphaned ? ", element removed" : ""}`;
+        const label = t(
+          pos.orphaned ? "comments.orphanedPinLabel" : "comments.pinLabel",
+          {
+            number: item.number,
+            status: t(
+              item.resolved
+                ? "comments.filter.resolved"
+                : "comments.filter.open",
+            ).toLowerCase(),
+          },
+        );
         if (pin.title !== label) {
           pin.title = label;
           pin.setAttribute("aria-label", label);
@@ -253,7 +264,17 @@ export const CommentPinsOverlay = ({
         win.cancelAnimationFrame(frame);
       }
     };
-  }, [api, canvasDraft, hidden, placing, showPins, thread, threads]);
+  }, [
+    api,
+    canvasDraft,
+    hidden,
+    langCode,
+    placing,
+    showPins,
+    t,
+    thread,
+    threads,
+  ]);
 
   useLayoutEffect(() => {
     const doc = root.current?.ownerDocument;
@@ -397,7 +418,7 @@ export const CommentPinsOverlay = ({
               <button
                 type="button"
                 className="comment-pin-placement__capture"
-                aria-label="Place comment pin on canvas"
+                aria-label={t("comments.placePin")}
                 onClick={(event) => {
                   const rect = event.currentTarget.getBoundingClientRect();
                   const point =
@@ -418,11 +439,9 @@ export const CommentPinsOverlay = ({
                 }}
               />
               <div className="comment-pin-placement__instruction">
-                <span>
-                  Click anywhere on canvas to place comment pin · Esc to cancel
-                </span>
+                <span>{t("comments.placementHint")}</span>
                 <button type="button" onClick={close}>
-                  Cancel
+                  {t("comments.cancel")}
                 </button>
               </div>
             </div>
@@ -434,8 +453,8 @@ export const CommentPinsOverlay = ({
               role="dialog"
               aria-label={
                 canvasDraft
-                  ? "New canvas comment"
-                  : `Comment #${thread?.number}`
+                  ? t("comments.newCanvas")
+                  : t("comments.numbered", { number: thread?.number ?? "" })
               }
               data-closing={closing || undefined}
               inert={closing}
@@ -453,12 +472,18 @@ export const CommentPinsOverlay = ({
             >
               <header>
                 <strong>
-                  {canvasDraft ? "New comment" : `Comment #${thread?.number}`}
+                  {canvasDraft
+                    ? t("comments.newComment")
+                    : t("comments.numbered", { number: thread?.number ?? "" })}
                 </strong>
                 <button
                   type="button"
                   onClick={close}
-                  aria-label={canvasDraft ? "Cancel comment" : "Close comment"}
+                  aria-label={
+                    canvasDraft
+                      ? t("comments.cancelComment")
+                      : t("comments.closeComment")
+                  }
                 >
                   ×
                 </button>
@@ -479,14 +504,14 @@ export const CommentPinsOverlay = ({
                 >
                   <textarea
                     value={draftText}
-                    aria-label="Comment"
+                    aria-label={t("comments.comment")}
                     rows={3}
-                    placeholder="Write a comment…"
+                    placeholder={t("comments.writeComment")}
                     onChange={(event) => setDraftText(event.target.value)}
                   />
                   <div className="comment-pin-actions">
                     <button type="submit" disabled={!draftText.trim()}>
-                      Post
+                      {t("comments.post")}
                     </button>
                   </div>
                 </form>

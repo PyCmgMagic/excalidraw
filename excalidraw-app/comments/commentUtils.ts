@@ -1,3 +1,4 @@
+import { t } from "@excalidraw/excalidraw/i18n";
 import { isNonDeletedElement } from "@excalidraw/element";
 
 import type {
@@ -195,10 +196,10 @@ export const parseCommentsBundle = (
   try {
     const bundle: unknown = JSON.parse(rawJson);
     if (!isRecord(bundle) || bundle.type !== "excalidraw-comments") {
-      return { ok: false, error: "Choose an Excalidraw comments JSON file." };
+      return { ok: false, error: t("comments.invalidFile") };
     }
     if (bundle.version !== 1) {
-      return { ok: false, error: "Unsupported comments file version." };
+      return { ok: false, error: t("comments.unsupportedVersion") };
     }
     if (
       !isTimestamp(bundle.exportedAt) ||
@@ -206,7 +207,7 @@ export const parseCommentsBundle = (
       !Array.isArray(bundle.threads) ||
       !bundle.threads.every(isCommentThread)
     ) {
-      return { ok: false, error: "The comments file contains invalid data." };
+      return { ok: false, error: t("comments.invalidData") };
     }
     return {
       ok: true,
@@ -214,7 +215,7 @@ export const parseCommentsBundle = (
       ...(hasText(bundle.sceneKey) && { sceneKey: bundle.sceneKey }),
     };
   } catch {
-    return { ok: false, error: "The comments file contains invalid JSON." };
+    return { ok: false, error: t("comments.invalidJson") };
   }
 };
 

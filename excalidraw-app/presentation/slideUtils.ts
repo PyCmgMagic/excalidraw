@@ -1,4 +1,5 @@
 import { isFrameLikeElement } from "@excalidraw/element";
+import { t } from "@excalidraw/excalidraw/i18n";
 
 import type {
   ExcalidrawElement,
@@ -95,7 +96,9 @@ export const resolveSlides = (
       frame,
       index,
       activeIndex: hidden ? null : activeIndex++,
-      title: frame.name?.trim() || `Slide ${index + 1}`,
+      title:
+        frame.name?.trim() ||
+        t("presentation.slideName", { number: index + 1 }),
       childCount: childCounts.get(id) ?? 0,
       hidden,
       notes,
@@ -163,15 +166,16 @@ export const computeNewSlideRect = (
     }
   }
   let number = existingFrames.length + 1;
-  while (names.has(`Slide ${number}`)) {
-    number++;
+  let name = t("presentation.slideName", { number });
+  while (names.has(name)) {
+    name = t("presentation.slideName", { number: ++number });
   }
   return {
     x: rightmost ? rightmost.x + rightmost.width + 120 : 0,
     y: rightmost?.y ?? 0,
     width: aspectRatio === "16:9" ? 1280 : 1024,
     height: aspectRatio === "16:9" ? 720 : 768,
-    name: `Slide ${number}`,
+    name,
   };
 };
 

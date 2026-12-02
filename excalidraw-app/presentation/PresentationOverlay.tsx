@@ -20,6 +20,8 @@ import {
   stickyNoteToolIcon,
 } from "@excalidraw/excalidraw/components/icons";
 
+import { useI18n } from "@excalidraw/excalidraw/i18n";
+
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { appJotaiStore, useAtomValue } from "../app-jotai";
@@ -49,6 +51,7 @@ const togglePanel = (panel: "showNotes" | "showOverview") =>
   }));
 
 const ElapsedTimer = ({ startedAt }: { startedAt: number | null }) => {
+  const { t } = useI18n();
   const ref = useRef<HTMLSpanElement>(null);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -62,7 +65,7 @@ const ElapsedTimer = ({ startedAt }: { startedAt: number | null }) => {
     <span
       ref={ref}
       role="timer"
-      aria-label="Elapsed time"
+      aria-label={t("presentation.elapsed")}
       className="presentation-hud__timer"
     >
       {formatElapsedTime(startedAt === null ? 0 : now - startedAt)}
@@ -77,6 +80,7 @@ const PresentationHUD = ({
   api: ExcalidrawImperativeAPI;
   session: PresentationSession;
 }) => {
+  const { t, langCode } = useI18n();
   const root = useRef<HTMLDivElement>(null);
   const overview = useRef<HTMLDialogElement>(null);
   const notesId = useId();
@@ -104,7 +108,9 @@ const PresentationHUD = ({
       }
       return snapshot;
     };
-  }, [api, config]);
+    // Resolve unnamed slide titles again when the editor language changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, config, langCode]);
   const slides = useSyncExternalStore(subscribe, readSlides);
   const slide = slides.find((item) => item.frame.id === session.currentFrameId);
   const number = (slide?.activeIndex ?? -1) + 1;
@@ -155,11 +161,11 @@ const PresentationHUD = ({
       }
     } catch {
       api.setToast({
-        message: "Fullscreen is unavailable in this window.",
+        message: t("presentation.fullscreenUnavailable"),
         duration: 3000,
       });
     }
-  }, [api]);
+  }, [api, t]);
 
   useEffect(() => {
     const node = root.current;
@@ -197,7 +203,7 @@ const PresentationHUD = ({
         previousFocus.focus({ preventScroll: true });
       }
     };
-  }, [api]);
+  }, [api, t]);
 
   useEffect(() => {
     const doc = root.current?.ownerDocument;
@@ -292,7 +298,7 @@ const PresentationHUD = ({
       ref={root}
       tabIndex={-1}
       role="region"
-      aria-label="Presentation"
+      aria-label={t("presentation.title")}
       onPointerDownCapture={(event) => {
         event.currentTarget.dataset.input = "pointer";
       }}
@@ -308,19 +314,15 @@ const PresentationHUD = ({
           className="presentation-notes"
           data-open={session.showNotes}
           inert={!session.showNotes}
-          aria-label="Speaker notes"
+          aria-label={t("presentation.notes")}
         >
           <strong>{slide?.title}</strong>
-          <p>
-            {slide?.notes.trim()
-              ? slide.notes
-              : "No speaker notes for this slide"}
-          </p>
+          <p>{slide?.notes.trim() ? slide.notes : t("presentation.noNotes")}</p>
         </section>
         <div
           className="presentation-hud"
           role="group"
-          aria-label="Presentation controls"
+          aria-label={t("presentation.controls")}
         >
           <div className="presentation-hud__navigation">
             <button
@@ -328,8 +330,11 @@ const PresentationHUD = ({
               className="presentation-hud__previous"
               disabled={number <= 1}
               onClick={() => step(-1)}
-              aria-label="Previous slide"
-              title="Previous slide (←)"
+              aria-label={t("presentation.previous")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.previous"),
+                shortcut: "←",
+              })}
             >
               {chevronRight}
             </button>
@@ -339,7 +344,10 @@ const PresentationHUD = ({
               aria-atomic="true"
             >
               <span>
-                Slide {number} / {slides.length}
+                {t("presentation.progress", {
+                  current: number,
+                  total: slides.length,
+                })}
               </span>
               <strong title={slide?.title}>{slide?.title}</strong>
             </div>
@@ -347,8 +355,11 @@ const PresentationHUD = ({
               type="button"
               disabled={number >= slides.length}
               onClick={() => step(1)}
-              aria-label="Next slide"
-              title="Next slide (→)"
+              aria-label={t("presentation.next")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.next"),
+                shortcut: "→",
+              })}
             >
               {chevronRight}
             </button>
@@ -357,8 +368,11 @@ const PresentationHUD = ({
           <div className="presentation-hud__tools">
             <button
               type="button"
-              aria-label="Laser pointer"
-              title="Laser pointer (L)"
+              aria-label={t("presentation.laser")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.laser"),
+                shortcut: "L",
+              })}
               aria-pressed={session.laserActive}
               onClick={() => togglePresentationLaser(api)}
             >
@@ -366,8 +380,11 @@ const PresentationHUD = ({
             </button>
             <button
               type="button"
-              aria-label="Speaker notes"
-              title="Speaker notes (N)"
+              aria-label={t("presentation.notes")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.notes"),
+                shortcut: "N",
+              })}
               aria-expanded={session.showNotes}
               aria-controls={notesId}
               onClick={() => togglePanel("showNotes")}
@@ -376,8 +393,11 @@ const PresentationHUD = ({
             </button>
             <button
               type="button"
-              aria-label="Slide overview"
-              title="Slide overview (G)"
+              aria-label={t("presentation.overview")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.overview"),
+                shortcut: "G",
+              })}
               aria-haspopup="dialog"
               aria-expanded={session.showOverview}
               aria-controls={overviewId}
@@ -387,8 +407,11 @@ const PresentationHUD = ({
             </button>
             <button
               type="button"
-              aria-label="Fullscreen"
-              title="Fullscreen (F)"
+              aria-label={t("presentation.fullscreen")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.fullscreen"),
+                shortcut: "F",
+              })}
               aria-pressed={fullscreen}
               onClick={toggleFullscreen}
             >
@@ -397,12 +420,15 @@ const PresentationHUD = ({
             <button
               type="button"
               className="presentation-hud__exit"
-              aria-label="Exit presentation"
-              title="Exit presentation (Esc)"
+              aria-label={t("presentation.exitPresentation")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.exitPresentation"),
+                shortcut: "Esc",
+              })}
               onClick={() => exitPresentation(api, root.current?.ownerDocument)}
             >
               {CloseIcon}
-              <span>Exit</span>
+              <span>{t("presentation.exit")}</span>
             </button>
           </div>
           <div className="presentation-hud__progress" aria-hidden="true">
@@ -418,7 +444,7 @@ const PresentationHUD = ({
         ref={overview}
         id={overviewId}
         className="presentation-overview"
-        aria-label="Slide overview"
+        aria-label={t("presentation.overview")}
         onCancel={(event) => {
           event.preventDefault();
           togglePanel("showOverview");
@@ -438,11 +464,14 @@ const PresentationHUD = ({
         }}
       >
         <header>
-          <h2>Slide overview</h2>
+          <h2>{t("presentation.overview")}</h2>
           <button
             type="button"
-            aria-label="Close overview"
-            title="Close overview (Esc)"
+            aria-label={t("presentation.closeOverview")}
+            title={t("presentation.shortcut", {
+              action: t("presentation.closeOverview"),
+              shortcut: "Esc",
+            })}
             onClick={() => togglePanel("showOverview")}
           >
             {CloseIcon}

@@ -6,6 +6,8 @@ import {
 } from "@excalidraw/element";
 import { CaptureUpdateAction, exportScene } from "@excalidraw/excalidraw";
 
+import { getLanguage, t } from "@excalidraw/excalidraw/i18n";
+
 import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
 import type {
   BinaryFiles,
@@ -239,7 +241,7 @@ export const startPresentation = (
   );
   if (!slides.length) {
     api.setToast({
-      message: "Create or unhide at least one Frame to start presentation",
+      message: t("presentation.noSlidesToPlay"),
       duration: 3000,
     });
     return false;
@@ -392,8 +394,7 @@ export const exportSlidesHandout = async (
   const active = getActiveSlides(slides);
   if (!win || !active.length) {
     api.setToast({
-      message:
-        "Open a presentation with at least one visible slide to export a handout.",
+      message: t("presentation.noSlidesToExport"),
     });
     return;
   }
@@ -407,14 +408,18 @@ export const exportSlidesHandout = async (
     }
     if (popup) {
       popup.opener = null;
-      popup.document.title = "Preparing presentation handout";
+      popup.document.title = t("presentation.preparingHandout");
     }
     const doc = win.document.implementation.createHTMLDocument(
       includeSpeakerNotes
-        ? "Presentation handout with speaker notes"
-        : "Presentation handout",
+        ? t("presentation.handoutWithNotesTitle")
+        : t("presentation.handoutTitle"),
     );
-    doc.documentElement.lang = "en";
+    const language = getLanguage();
+    doc.documentElement.lang = language.code;
+    if (language.rtl) {
+      doc.documentElement.dir = "rtl";
+    }
     const charset = doc.createElement("meta");
     charset.setAttribute("charset", "utf-8");
     const style = doc.createElement("style");
@@ -453,7 +458,7 @@ export const exportSlidesHandout = async (
         popup.document.importNode(doc.documentElement, true),
         popup.document.documentElement,
       );
-      api.setToast({ message: "Handout opened for printing." });
+      api.setToast({ message: t("presentation.handoutOpened") });
     } else {
       const blob = new win.Blob(
         ["<!doctype html>\n", doc.documentElement.outerHTML],
@@ -463,8 +468,8 @@ export const exportSlidesHandout = async (
       const link = win.document.createElement("a");
       link.href = url;
       link.download = includeSpeakerNotes
-        ? "presentation-handout-with-notes.html"
-        : "presentation-handout.html";
+        ? t("presentation.handoutWithNotesFilename")
+        : t("presentation.handoutFilename");
       win.document.body.append(link);
       try {
         link.click();
@@ -472,11 +477,11 @@ export const exportSlidesHandout = async (
         link.remove();
         win.setTimeout(() => win.URL.revokeObjectURL(url), 60_000);
       }
-      api.setToast({ message: "Presentation handout downloaded." });
+      api.setToast({ message: t("presentation.handoutDownloaded") });
     }
   } catch (error) {
     popup?.close();
     console.warn("Could not export the presentation handout", error);
-    api.setToast({ message: "Could not export the presentation handout." });
+    api.setToast({ message: t("presentation.handoutFailed") });
   }
 };

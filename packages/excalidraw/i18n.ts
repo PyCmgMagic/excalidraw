@@ -98,7 +98,14 @@ export const setLanguage = async (lang: Language) => {
     currentLangData = {};
   } else {
     try {
-      currentLangData = await import(`./locales/${currentLang.code}.json`);
+      const [base, fork] = await Promise.all([
+        import(`./locales/${lang.code}.json`),
+        lang.code === "zh-CN" ? import("./locales/fork/zh-CN.json") : null,
+      ]);
+      if (currentLang !== lang) {
+        return;
+      }
+      currentLangData = { ...base.default, ...fork?.default };
     } catch (error: any) {
       console.error(`Failed to load language ${lang.code}:`, error.message);
       currentLangData = fallbackLangData;

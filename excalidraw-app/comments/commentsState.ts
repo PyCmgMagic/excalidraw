@@ -1,3 +1,4 @@
+import { t } from "@excalidraw/excalidraw/i18n";
 import { nanoid } from "nanoid";
 
 import type { ExcalidrawElement } from "@excalidraw/element/types";
@@ -35,7 +36,7 @@ export const commentsFilterAtom = atom<CommentsFilter>("all");
 export const activeCommentIdAtom = atom<string | null>(null);
 export const isPlacingCommentAtom = atom(false);
 export const showCommentPinsAtom = atom(true);
-export const commentAuthorAtom = atom("Reviewer");
+export const commentAuthorAtom = atom("");
 export const commentDraftTextAtom = atom("");
 
 const draftAnchorAtom = atom<PendingDraftAnchor | null>(null);
@@ -186,7 +187,8 @@ export const createCommentFromDraft = (
       id: nanoid(),
       replyId: nanoid(),
       number,
-      author: appJotaiStore.get(commentAuthorAtom).trim() || "Reviewer",
+      author:
+        appJotaiStore.get(commentAuthorAtom).trim() || t("comments.reviewer"),
       content: content.trim(),
     },
     draft,
@@ -230,7 +232,8 @@ export const replyToComment = (threadId: string, content: string): void => {
     updateThread(threadId, (thread) =>
       addReplyToThread(thread, {
         id: nanoid(),
-        author: appJotaiStore.get(commentAuthorAtom).trim() || "Reviewer",
+        author:
+          appJotaiStore.get(commentAuthorAtom).trim() || t("comments.reviewer"),
         content: content.trim(),
         createdAt: Date.now(),
       }),
@@ -261,7 +264,7 @@ export const importCommentThreads = (
   if (!targetScene || targetScene !== activeScene?.key) {
     return {
       ok: false as const,
-      error: "Canvas changed. Choose the comments file again.",
+      error: t("comments.canvasChanged"),
     };
   }
   const parsed = parseCommentsBundle(rawJson);
@@ -273,7 +276,7 @@ export const importCommentThreads = (
     parsed.sceneKey !== targetScene &&
     !confirmDifferentScene?.()
   ) {
-    return { ok: false as const, error: "Comments import cancelled." };
+    return { ok: false as const, error: t("comments.importCancelled") };
   }
   const { threads, addedCount, updatedCount } = mergeImportedThreads(
     appJotaiStore.get(commentThreadsAtom),

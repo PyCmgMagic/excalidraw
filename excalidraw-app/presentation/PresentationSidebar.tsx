@@ -10,6 +10,7 @@ import {
   frameToolIcon,
   playerPlayIcon,
 } from "@excalidraw/excalidraw/components/icons";
+import { useI18n } from "@excalidraw/excalidraw/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
@@ -176,6 +177,7 @@ const SidebarEditor = ({
   api: ExcalidrawImperativeAPI;
   canvasId: string;
 }) => {
+  const { t, langCode } = useI18n();
   const config = useAtomValue(presentationConfigAtom, { store: appJotaiStore });
   const [scene, setScene] = useState<SceneSnapshot | null>(null);
   const [dragging, setDragging] = useState<string | null>(null);
@@ -223,7 +225,9 @@ const SidebarEditor = ({
 
   const slides = useMemo(
     () => (scene ? resolveSlides(config, scene.elements) : []),
-    [config, scene],
+    // Unnamed frames use the active language for their generated titles.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [config, scene, langCode],
   );
   const previews = useMemo(() => {
     const children = new Map<string, NonDeletedExcalidrawElement[]>();
@@ -262,19 +266,22 @@ const SidebarEditor = ({
   };
 
   if (!scene) {
-    return <p role="status">Loading slides…</p>;
+    return <p role="status">{t("presentation.loading")}</p>;
   }
 
   return (
     <section
       ref={root}
       className="presentation-sidebar"
-      aria-label="Presentation"
+      aria-label={t("presentation.title")}
     >
       <header className="presentation-sidebar__header">
-        <h2>Presentation</h2>
+        <h2>{t("presentation.title")}</h2>
         <span className="presentation-sidebar__count">
-          {activeCount} active / {slides.length} total
+          {t("presentation.count", {
+            active: activeCount,
+            total: slides.length,
+          })}
         </span>
       </header>
       <button
@@ -283,13 +290,13 @@ const SidebarEditor = ({
         disabled={!activeCount}
         onClick={() => startPresentation(api, undefined, shouldAnimate())}
       >
-        {playerPlayIcon} Start Presentation
+        {playerPlayIcon} {t("presentation.start")}
       </button>
       <div className="presentation-sidebar__toolbar">
         <div
           className="presentation-sidebar__ratios"
           role="group"
-          aria-label="New slide aspect ratio"
+          aria-label={t("presentation.aspectRatio")}
         >
           {(["16:9", "4:3"] as const).map((ratio) => (
             <button
@@ -303,7 +310,7 @@ const SidebarEditor = ({
           ))}
         </div>
         <button type="button" onClick={createSlide}>
-          {PlusIcon} New Slide
+          {PlusIcon} {t("presentation.newSlide")}
         </button>
         <button
           type="button"
@@ -311,7 +318,10 @@ const SidebarEditor = ({
           disabled={!activeCount || exporting}
           onClick={exportHandout}
         >
-          {downloadIcon} {exporting ? "Exporting…" : "Export Handout"}
+          {downloadIcon}{" "}
+          {t(
+            exporting ? "presentation.exporting" : "presentation.exportHandout",
+          )}
         </button>
         <label className="presentation-sidebar__handout-notes">
           <input
@@ -320,25 +330,26 @@ const SidebarEditor = ({
             disabled={!activeCount || exporting}
             onChange={(event) => setIncludeSpeakerNotes(event.target.checked)}
           />
-          Include speaker notes in handout
+          {t("presentation.includeNotes")}
         </label>
       </div>
       {slides.length === 0 ? (
         <div className="presentation-sidebar__empty">
           <span aria-hidden="true">{frameToolIcon}</span>
-          <p>Each Frame on the canvas becomes a slide.</p>
+          <p>{t("presentation.empty")}</p>
           <button
             type="button"
             className="presentation-sidebar__primary"
             onClick={createSlide}
           >
-            {PlusIcon} Create First Slide ({config.aspectRatio})
+            {PlusIcon}{" "}
+            {t("presentation.createFirst", { ratio: config.aspectRatio })}
           </button>
         </div>
       ) : (
         <ol
           className="presentation-sidebar__slides"
-          aria-label="Slide order"
+          aria-label={t("presentation.order")}
           onDragLeave={(event) => {
             const next = event.relatedTarget;
             const ownerWindow = event.currentTarget.ownerDocument.defaultView;
@@ -395,7 +406,7 @@ const SidebarEditor = ({
                     className="presentation-sidebar__handle"
                     draggable
                     aria-hidden="true"
-                    title="Drag to reorder"
+                    title={t("presentation.reorder")}
                     onDragStart={(event) => {
                       event.dataTransfer.effectAllowed = "move";
                       event.dataTransfer.setData("text/plain", id);
@@ -412,11 +423,17 @@ const SidebarEditor = ({
                     {String(index + 1).padStart(2, "0")}
                   </span>
                   <span className="presentation-sidebar__element-count">
-                    {slide.childCount}{" "}
-                    {slide.childCount === 1 ? "element" : "elements"}
+                    {t(
+                      slide.childCount === 1
+                        ? "presentation.oneElement"
+                        : "presentation.elements",
+                      { count: slide.childCount },
+                    )}
                   </span>
                   {slide.hidden && (
-                    <span className="presentation-sidebar__hidden">Hidden</span>
+                    <span className="presentation-sidebar__hidden">
+                      {t("presentation.hidden")}
+                    </span>
                   )}
                 </div>
                 <button
@@ -425,7 +442,7 @@ const SidebarEditor = ({
                   onClick={() =>
                     focusFrameInEditor(api, slide.frame, shouldAnimate())
                   }
-                  aria-label={`Go to ${slide.title} on canvas`}
+                  aria-label={t("presentation.goTo", { title: slide.title })}
                 >
                   <SlideThumbnail
                     api={api}
@@ -438,21 +455,24 @@ const SidebarEditor = ({
                 </button>
                 <div className="presentation-sidebar__actions">
                   <IconButton
-                    label={`Move ${slide.title} up`}
+                    label={t("presentation.moveUp", { title: slide.title })}
                     disabled={index === 0}
                     onClick={() => moveSlide(index, index - 1)}
                   >
                     {BringForwardIcon}
                   </IconButton>
                   <IconButton
-                    label={`Move ${slide.title} down`}
+                    label={t("presentation.moveDown", { title: slide.title })}
                     disabled={index === slides.length - 1}
                     onClick={() => moveSlide(index, index + 1)}
                   >
                     {SendBackwardIcon}
                   </IconButton>
                   <IconButton
-                    label={`${slide.hidden ? "Show" : "Hide"} ${slide.title}`}
+                    label={t(
+                      slide.hidden ? "presentation.show" : "presentation.hide",
+                      { title: slide.title },
+                    )}
                     onClick={() =>
                       updateSlideMeta(id, { hidden: !slide.hidden })
                     }
@@ -460,7 +480,7 @@ const SidebarEditor = ({
                     {slide.hidden ? eyeClosedIcon : eyeIcon}
                   </IconButton>
                   <IconButton
-                    label={`Play from here: ${slide.title}`}
+                    label={t("presentation.playFrom", { title: slide.title })}
                     disabled={slide.hidden}
                     onClick={() => startPresentation(api, id, shouldAnimate())}
                   >
@@ -468,10 +488,12 @@ const SidebarEditor = ({
                   </IconButton>
                 </div>
                 <details className="presentation-sidebar__notes">
-                  <summary>Speaker Notes</summary>
+                  <summary>{t("presentation.notesHeading")}</summary>
                   <textarea
                     rows={3}
-                    aria-label={`Speaker notes for ${slide.title}`}
+                    aria-label={t("presentation.notesFor", {
+                      title: slide.title,
+                    })}
                     value={slide.notes}
                     onChange={(event) =>
                       updateSlideMeta(id, { notes: event.target.value })
@@ -488,6 +510,7 @@ const SidebarEditor = ({
 };
 
 export const PresentationSidebar = () => {
+  const { t } = useI18n();
   const api = useExcalidrawAPI();
   const hydrated = useAtomValue(presentationHydratedAtom, {
     store: appJotaiStore,
@@ -498,6 +521,6 @@ export const PresentationSidebar = () => {
   return api && hydrated && canvasId ? (
     <SidebarEditor key={canvasId} api={api} canvasId={canvasId} />
   ) : (
-    <p role="status">Loading slides…</p>
+    <p role="status">{t("presentation.loading")}</p>
   );
 };

@@ -1236,13 +1236,16 @@ const ExcalidrawWrapper = () => {
         <CommandPalette
           customCommandPaletteItems={[
             {
-              label: "Start presentation",
+              get label() {
+                return t("presentation.startCommand");
+              },
               category: DEFAULT_CATEGORIES.app,
               icon: presentationIcon,
               predicate: () => !!excalidrawAPI,
               keywords: [
                 "presentation",
                 "slides",
+                "start presentation",
                 "play",
                 "deck",
                 "frame",
@@ -1261,7 +1264,9 @@ const ExcalidrawWrapper = () => {
               },
             },
             {
-              label: "New 16:9 slide frame",
+              get label() {
+                return t("presentation.newSlideCommand");
+              },
               category: DEFAULT_CATEGORIES.app,
               icon: presentationIcon,
               predicate: () => !!excalidrawAPI,
@@ -1270,6 +1275,7 @@ const ExcalidrawWrapper = () => {
                 "frame",
                 "presentation",
                 "16:9",
+                "new 16:9 slide frame",
                 "新建幻灯片",
               ],
               perform: async () => {
@@ -1284,7 +1290,9 @@ const ExcalidrawWrapper = () => {
               },
             },
             {
-              label: "Place comment pin",
+              get label() {
+                return t("comments.pinCommand");
+              },
               category: DEFAULT_CATEGORIES.app,
               icon: messageCircleIcon,
               predicate: () => !!excalidrawAPI,
@@ -1293,6 +1301,7 @@ const ExcalidrawWrapper = () => {
                 "review",
                 "pin",
                 "annotate",
+                "place comment pin",
                 "批注",
                 "评论",
               ],
@@ -1313,19 +1322,29 @@ const ExcalidrawWrapper = () => {
               },
             },
             {
-              label: "Toggle comment pins",
+              get label() {
+                return t("comments.togglePinsCommand");
+              },
               category: DEFAULT_CATEGORIES.app,
               icon: messageCircleIcon,
               predicate: () => !!excalidrawAPI,
-              keywords: ["comment", "pins", "hide", "show", "批注", "图钉"],
+              keywords: [
+                "toggle comment pins",
+                "comment",
+                "pins",
+                "hide",
+                "show",
+                "批注",
+                "图钉",
+              ],
               perform: () => {
                 if (excalidrawAPI) {
                   const visible = !appJotaiStore.get(showCommentPinsAtom);
                   appJotaiStore.set(showCommentPinsAtom, visible);
                   excalidrawAPI.setToast({
                     message: visible
-                      ? "Comment pins shown"
-                      : "Comment pins hidden",
+                      ? t("comments.pinsShown")
+                      : t("comments.pinsHidden"),
                     duration: 2000,
                   });
                 }

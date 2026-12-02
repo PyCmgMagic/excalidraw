@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 
+import { useI18n } from "@excalidraw/excalidraw/i18n";
 import { useExcalidrawAPI } from "@excalidraw/excalidraw";
 import {
   eyeClosedIcon,
@@ -63,6 +64,7 @@ function CommentEditor({
   onCancel?: () => void;
   focusOnMount?: boolean;
 }) {
+  const { t } = useI18n();
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (focusOnMount) {
@@ -88,7 +90,9 @@ function CommentEditor({
         ref={input}
         rows={onCancel ? 3 : 1}
         aria-label={label}
-        placeholder={onCancel ? "Write a comment…" : "Write a reply…"}
+        placeholder={
+          onCancel ? t("comments.writeComment") : t("comments.writeReply")
+        }
         value={text}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {
@@ -108,11 +112,11 @@ function CommentEditor({
       />
       <div className="comments-sidebar__actions">
         <button type="submit" disabled={!text.trim()}>
-          {onCancel ? "Post" : "Reply"}
+          {onCancel ? t("comments.post") : t("comments.reply")}
         </button>
         {onCancel && (
           <button type="button" onClick={onCancel}>
-            Cancel
+            {t("comments.cancel")}
           </button>
         )}
       </div>
@@ -137,28 +141,31 @@ function ThreadCard({
   onLeaveList: () => void;
   leavesOnToggle: boolean;
 }) {
+  const { t } = useI18n();
   const [reply, setReply] = useState("");
   const { targetElement, orphaned } = resolveThreadScenePosition(
     thread,
     elementsMap,
   );
   const anchorLabel = orphaned
-    ? "Element removed"
+    ? t("comments.elementRemoved")
     : targetElement
-    ? `Bound to ${targetElement.type}`
-    : "Canvas pin";
+    ? t("comments.boundTo", {
+        element: t(`element.${targetElement.type}`).toLowerCase(),
+      })
+    : t("comments.canvasPin");
 
   return (
     <article
       className={clsx("comments-sidebar__card", { "is-active": active })}
-      aria-label={`Comment #${thread.number}`}
+      aria-label={t("comments.numbered", { number: thread.number })}
     >
       <header className="comments-sidebar__card-header">
         <button
           type="button"
           id={buttonId}
           className="comments-sidebar__number"
-          aria-label={`Focus comment #${thread.number} on canvas`}
+          aria-label={t("comments.focus", { number: thread.number })}
           aria-current={active ? "true" : undefined}
           onClick={() => focusCommentOnCanvas(api, thread)}
         >
@@ -172,7 +179,11 @@ function ThreadCard({
           {anchorLabel}
         </span>
         <span className="comments-sidebar__status">
-          {thread.resolved ? "Resolved" : "Open"}
+          {t(
+            thread.resolved
+              ? "comments.filter.resolved"
+              : "comments.filter.open",
+          )}
         </span>
       </header>
       <ol className="comments-sidebar__replies">
@@ -189,7 +200,7 @@ function ThreadCard({
         ))}
       </ol>
       <CommentEditor
-        label={`Reply to comment #${thread.number}`}
+        label={t("comments.replyTo", { number: thread.number })}
         text={reply}
         setText={setReply}
         onSubmit={() => {
@@ -207,7 +218,7 @@ function ThreadCard({
             }
           }}
         >
-          {thread.resolved ? "Reopen" : "Resolve"}
+          {thread.resolved ? t("comments.reopen") : t("comments.resolve")}
         </button>
         <button
           type="button"
@@ -216,7 +227,7 @@ function ThreadCard({
             const view = event.currentTarget.ownerDocument.defaultView;
             if (
               view?.confirm(
-                `Permanently delete comment #${thread.number} and all its replies?`,
+                t("comments.deleteConfirm", { number: thread.number }),
               )
             ) {
               deleteComment(thread.id);
@@ -224,7 +235,7 @@ function ThreadCard({
             }
           }}
         >
-          Delete
+          {t("comments.delete")}
         </button>
       </footer>
     </article>
@@ -232,6 +243,7 @@ function ThreadCard({
 }
 
 export function CommentsSidebar() {
+  const { t } = useI18n();
   const api = useExcalidrawAPI();
   const root = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -338,9 +350,9 @@ export function CommentsSidebar() {
         link.remove();
         view.setTimeout(() => view.URL.revokeObjectURL(url), 1000);
       }
-      api.setToast({ message: "Comments exported" });
+      api.setToast({ message: t("comments.exported") });
     } catch {
-      api.setToast({ message: "Could not export comments" });
+      api.setToast({ message: t("comments.exportFailed") });
     }
   };
   const importFile = async (targetScene: string | null, file?: File) => {
@@ -353,16 +365,19 @@ export function CommentsSidebar() {
         targetScene,
         () =>
           !!root.current?.ownerDocument.defaultView?.confirm(
-            "These comments were exported from a different canvas. Import them into this canvas?",
+            t("comments.importDifferent"),
           ),
       );
       api.setToast({
         message: result.ok
-          ? `Comments imported · ${result.addedCount} added, ${result.updatedCount} updated`
+          ? t("comments.imported", {
+              added: result.addedCount,
+              updated: result.updatedCount,
+            })
           : result.error,
       });
     } catch {
-      api.setToast({ message: "Could not read the comments file" });
+      api.setToast({ message: t("comments.readFailed") });
     }
   };
 
@@ -382,14 +397,15 @@ export function CommentsSidebar() {
       }}
     >
       <label className="comments-sidebar__author">
-        Reviewer
+        {t("comments.reviewer")}
         <input
           type="text"
           value={author}
+          placeholder={t("comments.reviewer")}
           disabled={!hydrated}
           onChange={(event) => setAuthor(event.target.value)}
           onBlur={(event) => {
-            const name = event.currentTarget.value.trim() || "Reviewer";
+            const name = event.currentTarget.value.trim();
             setAuthor(name);
             saveCommentAuthor(
               name,
@@ -417,15 +433,13 @@ export function CommentsSidebar() {
             setPlacing(!placing);
           }}
         >
-          {PinIcon} Pin on Canvas
+          {PinIcon} {t("comments.pinOnCanvas")}
         </button>
         <button
           type="button"
           ref={selectedButton}
           disabled={!api || !sceneKey || !hasSelection || !!draft}
-          title={
-            hasSelection ? undefined : "Select an element on the canvas first"
-          }
+          title={hasSelection ? undefined : t("comments.selectFirst")}
           onClick={() => {
             const anchor = api && getSelectedCommentAnchor(api);
             if (anchor) {
@@ -434,20 +448,20 @@ export function CommentsSidebar() {
             }
           }}
         >
-          Comment Selected
+          {t("comments.commentSelected")}
         </button>
         <button
           type="button"
           className="comments-sidebar__eye"
-          aria-label="Show pins"
+          aria-label={t("comments.showPins")}
           aria-pressed={showPins}
-          title={showPins ? "Hide pins" : "Show pins"}
+          title={t(showPins ? "comments.hidePins" : "comments.showPins")}
           onClick={() => setShowPins(!showPins)}
         >
           {showPins ? eyeIcon : eyeClosedIcon}
         </button>
         <button type="button" disabled={!api || !hydrated} onClick={exportFile}>
-          Export JSON
+          {t("comments.exportJson")}
         </button>
         <button
           type="button"
@@ -457,14 +471,14 @@ export function CommentsSidebar() {
             fileInput.current?.click();
           }}
         >
-          Import JSON
+          {t("comments.importJson")}
         </button>
         <input
           ref={fileInput}
           type="file"
           accept=".json"
           hidden
-          aria-label="Import comments JSON"
+          aria-label={t("comments.importFile")}
           onChange={(event) => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = "";
@@ -476,8 +490,8 @@ export function CommentsSidebar() {
         <CommentEditor
           label={
             draft.anchorType === "element"
-              ? "Comment on selected element"
-              : "Comment on canvas pin"
+              ? t("comments.draftElement")
+              : t("comments.draftCanvas")
           }
           text={draftText}
           setText={setDraftText}
@@ -507,7 +521,7 @@ export function CommentsSidebar() {
       )}
       <div
         role="tablist"
-        aria-label="Filter comments"
+        aria-label={t("comments.filterLabel")}
         className="comments-sidebar__filters"
       >
         {filters.map((value, index) => (
@@ -546,7 +560,10 @@ export function CommentsSidebar() {
                 ?.focus();
             }}
           >
-            {value[0].toUpperCase() + value.slice(1)} ({counts[value]})
+            {t("comments.filterCount", {
+              filter: t(`comments.filter.${value}`),
+              count: counts[value],
+            })}
           </button>
         ))}
       </div>
@@ -558,7 +575,7 @@ export function CommentsSidebar() {
       >
         {hydrated && !visibleThreads.length && (
           <p className="comments-sidebar__empty">
-            No {filter === "all" ? "" : `${filter} `}comments.
+            {t(`comments.empty.${filter}`)}
           </p>
         )}
         {api &&
