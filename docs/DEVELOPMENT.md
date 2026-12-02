@@ -108,6 +108,8 @@ flowchart TB
 
 ---
 
+双屏放映复用同一个放映会话。按 `P` 从放映控件所属窗口打开讲者屏幕，React portal 将备注、下一页预览和翻页操作放到该窗口。讲者屏幕与画框列表共用缩略图；放映退出时，新窗口保留结束提示。
+
 演示和批注的英文词条位于 `packages/excalidraw/locales/en.json`。这两个模块的简体中文词条由参赛 fork 在 `packages/excalidraw/locales/fork/zh-CN.json` 维护，选择简体中文时与上游词条一起加载。上游 Crowdin 同步可以独立更新原有翻译。
 
 ## 5. 测试、构建与端到端验证报告
