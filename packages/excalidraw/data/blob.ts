@@ -193,6 +193,7 @@ export const loadSceneOrLibraryFromBlob = async (
             localAppState,
           ),
           files: data.files || {},
+          ...(data.customData !== undefined && { customData: data.customData }),
         },
       };
     } else if (isValidLibrary(data)) {

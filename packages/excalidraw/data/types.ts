@@ -12,6 +12,7 @@ import type {
 } from "../types";
 
 export interface ExportedDataState {
+  customData?: Record<string, unknown>;
   type: string;
   version: number;
   source: string;
@@ -33,6 +34,7 @@ export type LegacyAppState = {
 };
 
 export interface ImportedDataState {
+  customData?: unknown;
   type?: string;
   version?: number;
   source?: string;

@@ -27,6 +27,7 @@ export type ActionResult =
       elements?: readonly ExcalidrawElement[] | null;
       appState?: Partial<AppState> | null;
       files?: BinaryFiles | null;
+      customData?: unknown;
       captureUpdate: CaptureUpdateActionType;
       replaceFiles?: boolean;
       loadFonts?: boolean;

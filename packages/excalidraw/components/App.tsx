@@ -3092,6 +3092,15 @@ class App extends React.Component<AppProps, AppState> {
     }
 
     this.store.scheduleAction(actionResult.captureUpdate);
+    if (
+      actionResult.customData !== undefined &&
+      actionResult.appState?.canvasId
+    ) {
+      this.props.sceneFileData?.onOpen(
+        actionResult.appState.canvasId,
+        actionResult.customData,
+      );
+    }
 
     let didUpdate = false;
 
@@ -3658,6 +3667,7 @@ class App extends React.Component<AppProps, AppState> {
       elements: restoredElements,
       appState: restoredAppState,
       files: initialData?.files,
+      customData: initialData?.customData,
       captureUpdate: CaptureUpdateAction.NEVER,
     });
 

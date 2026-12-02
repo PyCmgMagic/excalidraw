@@ -1199,6 +1199,13 @@ export interface ExcalidrawProps {
       signal: AbortSignal;
     },
   ) => MaybePromise<void> | AsyncGenerator<OnExportProgress, void>;
+  /** Optional host metadata for native .excalidraw files. */
+  sceneFileData?: {
+    getForSave: (
+      canvasId: string | null,
+    ) => Record<string, unknown> | undefined;
+    onOpen: (canvasId: string, customData: unknown) => void;
+  };
 }
 
 export type SceneData = {
@@ -1211,6 +1218,7 @@ export type SceneData = {
 
 export type ExportOpts = {
   saveFileToDisk?: boolean;
+  renderSaveFileOptions?: () => JSX.Element;
   onExportToBackend?: (
     exportedElements: readonly NonDeletedExcalidrawElement[],
     appState: UIAppState,

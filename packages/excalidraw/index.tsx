@@ -221,6 +221,7 @@ const ExcalidrawBase = (props: ExcalidrawProps) => {
           onChange={onChange}
           onThemeChange={onThemeChange}
           onIncrement={onIncrement}
+          sceneFileData={props.sceneFileData}
           initialData={initialData}
           initialState={initialState}
           onExcalidrawAPI={handleExcalidrawAPI}
