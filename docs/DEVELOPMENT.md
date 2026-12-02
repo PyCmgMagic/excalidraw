@@ -28,7 +28,7 @@
 
 ```mermaid
 flowchart TB
-    subgraph Upstream["上游核心库 packages/*（零侵入）"]
+    subgraph Upstream["上游核心库 packages/*（仅新增 AppState.canvasId）"]
         API["ExcalidrawImperativeAPI\nsetViewport / updateScene / onChange / onScrollChange"]
         ELEM["@excalidraw/element\nisFrameLikeElement / newFrameElement / hashElementsVersion"]
         EXP["exportScene({ type: 'svg' }) & 坐标转换 API"]
@@ -68,10 +68,14 @@ flowchart TB
 
 | 类别 | 路径 | 职责说明 |
 | --- | --- | --- |
-| 新增模块（Presentation） | `excalidraw-app/presentation/`（9 个文件） | `types.ts`、`slideUtils.ts`、`slideUtils.test.ts`、`storage.ts`、`presentationState.ts`、`PresentationSidebar.tsx/.scss`、`PresentationOverlay.tsx/.scss` |
-| 新增模块（Comments） | `excalidraw-app/comments/`（9 个文件） | `types.ts`、`commentUtils.ts`、`commentUtils.test.ts`、`storage.ts`、`commentsState.ts`、`CommentsSidebar.tsx/.scss`、`CommentPinsOverlay.tsx/.scss` |
+| 新增模块（Presentation） | `excalidraw-app/presentation/`（10 个文件） | `types.ts`、`slideUtils.ts`、`slideUtils.test.ts`、`canvasPersistence.test.ts`、`storage.ts`、`presentationState.ts`、`PresentationSidebar.tsx/.scss`、`PresentationOverlay.tsx/.scss` |
+| 新增模块（Comments） | `excalidraw-app/comments/`（10 个文件） | `types.ts`、`commentUtils.ts`、`commentUtils.test.ts`、`sceneComments.test.ts`、`storage.ts`、`commentsState.ts`、`CommentsSidebar.tsx/.scss`、`CommentPinsOverlay.tsx/.scss` |
 | 上游集成改动 | `excalidraw-app/components/AppSidebar.tsx` & `.scss` | 移除 Excalidraw+ 试用宣传图，接入 `<CommentsSidebar />` 与 `<PresentationSidebar />` |
 | 上游集成改动 | `excalidraw-app/App.tsx` | 挂载隔离渲染的 `<AppFeatureOverlays />`，注册 4 条 CommandPalette 快捷指令 |
+| 上游集成改动 | `excalidraw-app/data/localStorage.ts`、`app_constants.ts`、`collab/Collab.tsx` | 为升级前的本地草稿分配固定画布标识；协作房间使用 `room-<roomId>` 作为画布标识 |
+| 上游核心改动 | `packages/excalidraw/appState.ts`、`types.ts`、`data/blob.ts`、`actions/actionCanvas.tsx` | `AppState` 新增 `canvasId`：随文件、草稿与分享数据保存；打开缺少标识的旧文件时按文件名与内容生成；清空画布时换新标识 |
+| 上游核心改动 | `packages/history/src/delta.ts`、`storeSnapshot.ts`、`types.ts` | 让撤销历史记录 `canvasId`，但不把它当作元素级状态变化 |
+| 上游快照更新 | `packages/excalidraw/tests/**/__snapshots__/`（5 个文件） | 因 `AppState` 新增字段而更新；差异仅为 `"canvasId": null`（或测试载入文件生成的标识）及随之变化的 SVG 内嵌场景数据 |
 | 新增集成测试 | `excalidraw-app/tests/openFeatures.test.tsx` | 验证真实侧边栏替换、创建幻灯片、元素批注与解决、命令面板 Escape 优先级交互 |
 
 ---
@@ -112,7 +116,9 @@ flowchart TB
 | --- | --- | --- |
 | 演示模块单元测试 | `pnpm vitest run excalidraw-app/presentation/slideUtils.test.ts` | **34 / 34 通过** |
 | 批注模块单元测试 | `pnpm vitest run excalidraw-app/comments/commentUtils.test.ts` | **47 / 47 通过** |
-| 集成测试 + 全部现有 App 测试 | `pnpm vitest run excalidraw-app/tests/*.test.ts*` | **10 / 10 通过**（含 `openFeatures.test.tsx` 及全部上游快照回归） |
+| 画布标识持久化测试 | `pnpm vitest run excalidraw-app/presentation/canvasPersistence.test.ts excalidraw-app/comments/sceneComments.test.ts` | **6 / 6 通过** |
+| 集成测试 + 全部现有 App 测试 | `pnpm vitest run excalidraw-app/tests/` | **11 / 11 通过**（含 `openFeatures.test.tsx`） |
+| 上游核心包回归 | `pnpm vitest run packages/` | **155 个测试文件全部通过**（2959 项通过，47 项跳过，1 项 todo；与上游基线一致，无失败） |
 | 全仓库 TypeScript 类型检查 | `pnpm test:typecheck` (`tsc`) | **0 错误通过** |
 | ESLint 与 Prettier 规范检查 | `eslint --max-warnings=0` + `prettier --check` | **0 警告通过** |
 | 生产环境构建 | `pnpm build` | **构建成功** |
@@ -141,4 +147,4 @@ flowchart TB
 1. **痛点引入与 Before/After 对比（30s）**：展示原版 Excalidraw 侧栏点击演示/批注仅弹出 Excalidraw+ 付费广告，引出本队开源改进。
 2. **闭环一：Frame 幻灯片演示模式（75s）**：一键新建 16:9 幻灯片 → 绘制示意图 → 侧栏查看缩略图、拖拽排序、隐藏一页并填写演讲者备注 → 全屏演播（键盘翻页、开启激光笔圈画、展开备注与总览）→ `Esc` 退出恢复视口 → 演示导出多页讲义。
 3. **闭环二：本地画布批注审阅（60s）**：选中图形添加元素批注 → 拖动图形展示图钉实时跟随 → 画布插针添加坐标批注 → 回复与标记已解决 → 导出并重新导入 JSON 审阅包 → 展示演播时自动隐藏图钉。
-4. **工程规范与质量验证（25s）**：展示 CommandPalette 快捷指令、清晰 Git 中文提交历史、91 项 Vitest 自动化测试全绿结果与文档结构。
+4. **工程规范与质量验证（25s）**：展示 CommandPalette 快捷指令、清晰 Git 中文提交历史、98 项 Vitest 自动化测试与上游测试套件全绿结果与文档结构。

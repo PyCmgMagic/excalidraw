@@ -17,7 +17,8 @@
 | **Frame 幻灯片演示模式** | 点击侧栏 `presentation` 仅展示 Excalidraw+ 14 天试用广告 | 自动识别画布 Frame 生成缓存 SVG 缩略图列表；一键创建 `16:9` / `4:3` 标准幻灯片；拖拽与按钮排序；跳过指定页；每页演讲者备注（IndexedDB 持久化）；沉浸式全屏演播（平滑镜头缩放锁定、键盘翻页、计时器、激光笔联动、备注浮窗、总览网格、退出无损恢复视口）；多页讲义打印 / 独立 HTML 导出 | `excalidraw-app/presentation/` |
 | **本地画布批注审阅系统** | 点击侧栏 `comments` 仅展示 Excalidraw+ 14 天试用广告 | 支持**绑定元素**（随元素拖动实时跟随、元素删除后优雅降级提示）与**画布任意坐标插针**两种锚定方式；基于 `requestAnimationFrame` 的 60fps 视口跟随图钉浮标；多轮回复、解决/重开状态切换、按状态及选中元素筛选；点击批注平滑居中定位；审阅包 JSON 严格校验与导入导出 | `excalidraw-app/comments/` |
 | **应用与命令面板融合** | 无演示与批注快捷指令 | 替换 `AppSidebar` 商业占位；挂载隔离渲染覆盖层（演播期间自动隐藏图钉并退出插针，互不干扰）；在 `CommandPalette`（`Ctrl/Cmd+K`）新增 4 条支持中英文搜索的快捷指令；修复命令面板与插针模式 `Esc` 按键优先级冲突 | `excalidraw-app/components/AppSidebar.tsx`、`excalidraw-app/App.tsx` |
-| **自动化测试与工程文档** | 无对应测试 | 新增 **84 项**功能单元测试与组件集成测试（连同既有 App 测试共 **91 项全部通过**），配套架构开发文档 [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md) | `excalidraw-app/presentation/slideUtils.test.ts`、`excalidraw-app/comments/commentUtils.test.ts`、`excalidraw-app/tests/openFeatures.test.tsx` |
+| **画布标识（上游核心改动）** | 编辑器没有稳定的文档标识，应用层无法区分不同画布 | 在 `AppState` 新增可选字段 `canvasId`，随 `.excalidraw` 文件、浏览器草稿保存，并被撤销历史忽略；旧文件缺少该字段时按文件名与内容生成。旧版 Excalidraw 读取新文件时会忽略此字段。相应更新了 5 个上游快照文件，快照差异仅为新增的 `canvasId` | `packages/excalidraw/`（`appState.ts`、`types.ts`、`data/blob.ts`、`actions/actionCanvas.tsx`）、`packages/history/src/` |
+| **自动化测试与工程文档** | 无对应测试 | 新增 **91 项**功能单元测试与组件集成测试（连同既有 App 测试共 **98 项全部通过**），上游 `packages/` 测试套件全部通过，配套架构开发文档 [docs/DEVELOPMENT.md](./docs/DEVELOPMENT.md) | `excalidraw-app/presentation/*.test.ts`、`excalidraw-app/comments/*.test.ts`、`excalidraw-app/tests/openFeatures.test.tsx` |
 
 ## 3. 使用方式
 
@@ -68,7 +69,10 @@ pnpm start
 pnpm test:typecheck
 
 # 运行本队新增单测、集成测试及全部既有 App 测试
-pnpm vitest run excalidraw-app/presentation/slideUtils.test.ts excalidraw-app/comments/commentUtils.test.ts excalidraw-app/tests/openFeatures.test.tsx excalidraw-app/tests/appRoutes.test.ts excalidraw-app/tests/LanguageList.test.tsx excalidraw-app/tests/MobileMenu.test.tsx excalidraw-app/tests/firebase.test.ts excalidraw-app/tests/collab.test.tsx
+pnpm vitest run excalidraw-app/
+
+# 上游核心包回归测试（覆盖本队对 packages/ 的改动）
+pnpm vitest run packages/
 
 # 生产构建
 pnpm build

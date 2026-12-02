@@ -14,6 +14,7 @@ exports[`history > multiplayer undo/redo > conflicts in arrows and their bindabl
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -668,6 +669,7 @@ exports[`history > multiplayer undo/redo > conflicts in arrows and their bindabl
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -1249,6 +1251,7 @@ exports[`history > multiplayer undo/redo > conflicts in arrows and their bindabl
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -1628,6 +1631,7 @@ exports[`history > multiplayer undo/redo > conflicts in arrows and their bindabl
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -2008,6 +2012,7 @@ exports[`history > multiplayer undo/redo > conflicts in arrows and their bindabl
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -2290,6 +2295,7 @@ exports[`history > multiplayer undo/redo > conflicts in arrows and their bindabl
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -2763,6 +2769,7 @@ exports[`history > multiplayer undo/redo > conflicts in bound text elements and 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -3089,6 +3096,7 @@ exports[`history > multiplayer undo/redo > conflicts in bound text elements and 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -3433,6 +3441,7 @@ exports[`history > multiplayer undo/redo > conflicts in bound text elements and 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -3749,6 +3758,7 @@ exports[`history > multiplayer undo/redo > conflicts in bound text elements and 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -4055,6 +4065,7 @@ exports[`history > multiplayer undo/redo > conflicts in bound text elements and 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -4309,6 +4320,7 @@ exports[`history > multiplayer undo/redo > conflicts in bound text elements and 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -4586,6 +4598,7 @@ exports[`history > multiplayer undo/redo > conflicts in bound text elements and 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -4879,6 +4892,7 @@ exports[`history > multiplayer undo/redo > conflicts in bound text elements and 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -5127,6 +5141,7 @@ exports[`history > multiplayer undo/redo > conflicts in bound text elements and 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -5375,6 +5390,7 @@ exports[`history > multiplayer undo/redo > conflicts in bound text elements and 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -5642,6 +5658,7 @@ exports[`history > multiplayer undo/redo > conflicts in bound text elements and 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -5920,6 +5937,7 @@ exports[`history > multiplayer undo/redo > conflicts in frames and their childre
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -6196,6 +6214,7 @@ exports[`history > multiplayer undo/redo > should iterate through the history wh
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -6544,6 +6563,7 @@ exports[`history > multiplayer undo/redo > should iterate through the history wh
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -6992,6 +7012,7 @@ exports[`history > multiplayer undo/redo > should iterate through the history wh
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -7387,6 +7408,7 @@ exports[`history > multiplayer undo/redo > should iterate through the history wh
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -7718,6 +7740,7 @@ exports[`history > multiplayer undo/redo > should iterate through the history wh
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -8027,6 +8050,7 @@ exports[`history > multiplayer undo/redo > should iterate through the history wh
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -8274,6 +8298,7 @@ exports[`history > multiplayer undo/redo > should iterate through the history wh
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -8647,6 +8672,7 @@ exports[`history > multiplayer undo/redo > should iterate through the history wh
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -9020,6 +9046,7 @@ exports[`history > multiplayer undo/redo > should not let remote changes to inte
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -9446,6 +9473,7 @@ exports[`history > multiplayer undo/redo > should not let remote changes to inte
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -9751,6 +9779,7 @@ exports[`history > multiplayer undo/redo > should not let remote changes to inte
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -10033,6 +10062,7 @@ exports[`history > multiplayer undo/redo > should not override remote changes on
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -10316,6 +10346,7 @@ exports[`history > multiplayer undo/redo > should not override remote changes on
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -10565,6 +10596,7 @@ exports[`history > multiplayer undo/redo > should override remotely added groups
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -10881,6 +10913,7 @@ exports[`history > multiplayer undo/redo > should override remotely added points
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -11215,6 +11248,7 @@ exports[`history > multiplayer undo/redo > should redistribute deltas when eleme
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -11468,6 +11502,7 @@ exports[`history > multiplayer undo/redo > should redraw arrows on undo > [end o
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -12414,6 +12449,7 @@ exports[`history > multiplayer undo/redo > should update history entries after r
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -12691,6 +12727,7 @@ exports[`history > singleplayer undo/redo > keeps a font repair deferred during 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -12965,6 +13002,7 @@ exports[`history > singleplayer undo/redo > keeps a font repair deferred during 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -13209,6 +13247,7 @@ exports[`history > singleplayer undo/redo > remounting undo/redo buttons should 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -13462,6 +13501,7 @@ exports[`history > singleplayer undo/redo > should clear the redo stack on eleme
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -13717,6 +13757,7 @@ exports[`history > singleplayer undo/redo > should create entry when selecting f
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -14140,6 +14181,7 @@ exports[`history > singleplayer undo/redo > should create new history entry on e
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -14367,6 +14409,7 @@ exports[`history > singleplayer undo/redo > should create new history entry on e
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -14591,6 +14634,7 @@ exports[`history > singleplayer undo/redo > should create new history entry on i
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -14911,6 +14955,7 @@ exports[`history > singleplayer undo/redo > should create new history entry on i
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -15228,6 +15273,7 @@ exports[`history > singleplayer undo/redo > should create new history entry on s
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": "file-5381-4119419176",
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -15421,9 +15467,11 @@ exports[`history > singleplayer undo/redo > should create new history entry on s
     "appState": AppStateDelta {
       "delta": Delta {
         "deleted": {
+          "canvasId": "file-5381-4119419176",
           "viewBackgroundColor": "#000",
         },
         "inserted": {
+          "canvasId": null,
           "viewBackgroundColor": "#FFF",
         },
       },
@@ -15495,6 +15543,7 @@ exports[`history > singleplayer undo/redo > should disable undo/redo buttons whe
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -15750,6 +15799,7 @@ exports[`history > singleplayer undo/redo > should end up with no history entry 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -16005,6 +16055,7 @@ exports[`history > singleplayer undo/redo > should iterate through the history w
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -16269,6 +16320,7 @@ exports[`history > singleplayer undo/redo > should not clear the redo stack on s
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -16619,6 +16671,7 @@ exports[`history > singleplayer undo/redo > should not collapse when applying co
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -16805,6 +16858,7 @@ exports[`history > singleplayer undo/redo > should not end up with history entry
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -17108,6 +17162,7 @@ exports[`history > singleplayer undo/redo > should not end up with history entry
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -17390,6 +17445,7 @@ exports[`history > singleplayer undo/redo > should not modify anything on unrela
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -17559,6 +17615,7 @@ exports[`history > singleplayer undo/redo > should not override appstate changes
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -17858,6 +17915,7 @@ exports[`history > singleplayer undo/redo > should restore elements' order when 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -18336,6 +18394,7 @@ exports[`history > singleplayer undo/redo > should support appstate name or view
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -18513,6 +18572,7 @@ exports[`history > singleplayer undo/redo > should support bidirectional binding
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -19287,6 +19347,7 @@ exports[`history > singleplayer undo/redo > should support bidirectional binding
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -19959,6 +20020,7 @@ exports[`history > singleplayer undo/redo > should support bidirectional binding
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -20631,6 +20693,7 @@ exports[`history > singleplayer undo/redo > should support bidirectional binding
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -21406,6 +21469,7 @@ exports[`history > singleplayer undo/redo > should support bidirectional binding
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -22200,6 +22264,7 @@ exports[`history > singleplayer undo/redo > should support changes in elements' 
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -22701,6 +22766,7 @@ exports[`history > singleplayer undo/redo > should support duplication of groups
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -23237,6 +23303,7 @@ exports[`history > singleplayer undo/redo > should support element creation, del
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
@@ -23717,6 +23784,7 @@ exports[`history > singleplayer undo/redo > should support linear element creati
   "bindMode": "orbit",
   "bindingPreference": "enabled",
   "boxSelectionMode": "contain",
+  "canvasId": null,
   "collaborators": Map {},
   "colorTopPicks": {
     "bucketFill": null,
