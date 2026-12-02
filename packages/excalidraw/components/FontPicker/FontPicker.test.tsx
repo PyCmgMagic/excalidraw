@@ -1600,7 +1600,13 @@ describe("FontPicker", () => {
       };
       Keyboard.keyPress(KEYS.T);
       new Pointer("mouse").clickAt(100, 100);
-      await flushTimers();
+      // The text editor starts handling property-panel presses on the next frame.
+      await act(
+        () =>
+          new Promise<void>((resolve) =>
+            h.app.ownerWindow.requestAnimationFrame(() => resolve()),
+          ),
+      );
       expect(h.state.editingTextElement).not.toBeNull();
 
       press(queryByTestId("font-family-show-fonts")!);
