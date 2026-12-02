@@ -1,0 +1,267 @@
+.comment-pins-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  pointer-events: none;
+  overflow: hidden;
+  color: var(--color-on-surface);
+  font: 0.875rem/1.45 var(--ui-font, sans-serif);
+
+  button,
+  textarea {
+    color: inherit;
+    font: inherit;
+  }
+
+  button:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  .comment-pin {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: max-content;
+    height: 32px;
+    margin-top: -29px;
+    margin-left: -3px;
+    padding: 0;
+    border: 0;
+    pointer-events: auto;
+    background: transparent;
+    cursor: pointer;
+
+    span {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-sizing: border-box;
+      min-width: 32px;
+      min-height: 32px;
+      padding: 0 5px;
+      border: 2px solid var(--color-surface-lowest);
+      border-radius: 50% 50% 50% 4px;
+      color: var(--color-on-primary-container);
+      background: var(--color-surface-primary-container);
+      box-shadow: var(--shadow-island);
+      font-weight: 700;
+      white-space: nowrap;
+      pointer-events: auto;
+    }
+
+    &--resolved span {
+      color: var(--color-on-surface);
+      background: var(--color-surface-mid);
+    }
+
+    &[data-orphaned] span {
+      border-color: var(--color-warning-darkest);
+    }
+
+    &[data-align-end] {
+      translate: calc(-100% + 6px) 0;
+    }
+
+    &[data-align-top] {
+      margin-top: -3px;
+
+      span {
+        border-radius: 4px 50% 50% 50%;
+      }
+    }
+
+    &--active span {
+      outline: 2px solid var(--color-primary);
+      animation: comment-pin-ring 1.2s ease-out 2;
+    }
+
+    &:focus-visible {
+      outline: none;
+
+      span {
+        outline: 3px solid var(--color-primary-darker);
+        outline-offset: 2px;
+      }
+    }
+  }
+
+  .comment-pin-placement {
+    position: absolute;
+    inset: 0;
+    pointer-events: auto;
+    cursor: crosshair;
+
+    &__capture {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      border: 0;
+      background: transparent;
+      cursor: crosshair;
+      touch-action: none;
+
+      &:focus-visible {
+        outline-offset: -3px;
+      }
+    }
+
+    &__instruction {
+      position: absolute;
+      top: max(12px, env(safe-area-inset-top));
+      left: 50%;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      box-sizing: border-box;
+      width: max-content;
+      max-width: calc(100% - 16px);
+      padding: 4px 6px 4px 14px;
+      transform: translateX(-50%);
+      cursor: default;
+      border: 1px solid var(--default-border-color);
+      border-radius: 20px;
+      background: var(--color-surface-lowest);
+      box-shadow: var(--shadow-island);
+    }
+  }
+
+  .comment-pin-panel,
+  .comment-pin-placement__instruction {
+    button {
+      min-height: 32px;
+      padding: 4px 9px;
+      border: 0;
+      border-radius: var(--border-radius-md);
+      background: var(--color-surface-mid);
+      cursor: pointer;
+
+      &:hover {
+        background: var(--button-hover-bg);
+      }
+
+      &:disabled {
+        opacity: 0.5;
+        cursor: default;
+      }
+    }
+  }
+
+  .comment-pin-panel {
+    position: absolute;
+    top: 0;
+    left: 0;
+    box-sizing: border-box;
+    width: 300px;
+    max-width: calc(100% - 16px);
+    max-height: calc(100% - 16px);
+    overflow: auto;
+    overscroll-behavior: contain;
+    pointer-events: auto;
+    padding: 12px;
+    border: 1px solid var(--default-border-color);
+    border-radius: var(--border-radius-lg);
+    background: var(--color-surface-lowest);
+    filter: drop-shadow(0 2px 5px var(--default-border-color));
+    clip-path: circle(150% at var(--comment-origin-x) var(--comment-origin-y));
+    transition: clip-path 160ms ease-out, opacity 130ms ease-out;
+
+    @starting-style {
+      opacity: 0;
+      clip-path: circle(0 at var(--comment-origin-x) var(--comment-origin-y));
+    }
+
+    &[data-closing] {
+      opacity: 0;
+      pointer-events: none;
+      clip-path: circle(0 at var(--comment-origin-x) var(--comment-origin-y));
+      transition-duration: 120ms;
+    }
+
+    header,
+    .comment-pin-actions,
+    .comment-pin-replies li > div {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      justify-content: space-between;
+    }
+
+    header {
+      margin-bottom: 8px;
+    }
+
+    header button {
+      min-width: 32px;
+      background: transparent;
+      font-size: 1.2rem;
+    }
+
+    .comment-pin-replies {
+      list-style: none;
+      max-height: min(40vh, 18rem);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      margin: 0 0 10px;
+      padding: 0;
+      overflow-wrap: anywhere;
+
+      li {
+        padding: 8px 0;
+        border-top: 1px solid var(--default-border-color);
+      }
+
+      time {
+        font-size: 0.75rem;
+        white-space: nowrap;
+      }
+
+      p {
+        margin: 3px 0 0;
+        white-space: pre-wrap;
+      }
+    }
+
+    textarea {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      border: 1px solid var(--default-border-color);
+      border-radius: var(--border-radius-md);
+      background: var(--color-surface-mid);
+      padding: 7px;
+      resize: vertical;
+    }
+
+    .comment-pin-actions {
+      margin-top: 8px;
+
+      button[type="submit"] {
+        margin-inline-start: auto;
+        color: var(--color-on-primary-container);
+        background: var(--color-surface-primary-container);
+        font-weight: 600;
+      }
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .comment-pin-panel,
+    .comment-pin-panel[data-closing],
+    .comment-pin--active span {
+      transition: none;
+      animation: none;
+    }
+  }
+}
+
+@keyframes comment-pin-ring {
+  from {
+    outline-offset: 0;
+  }
+  to {
+    outline-offset: 4px;
+  }
+}
