@@ -55,6 +55,7 @@ const JSONExportModal = ({
             <h2>{t("exportDialog.disk_title")}</h2>
             <div className="Card-details">
               {t("exportDialog.disk_details")}
+              {exportOpts.renderSaveFileOptions?.()}
               {!nativeFileSystemSupported &&
                 actionManager.renderAction("changeProjectName")}
             </div>

@@ -1,3 +1,4 @@
+import { t } from "@excalidraw/excalidraw/i18n";
 import { isNonDeletedElement } from "@excalidraw/element";
 
 import type {
@@ -100,7 +101,7 @@ export const toggleThreadResolved = (
 ): CommentThread => ({
   ...thread,
   resolved: !thread.resolved,
-  updatedAt: now,
+  updatedAt: Math.max(thread.updatedAt + 1, now),
 });
 
 export const filterCommentThreads = (
@@ -137,10 +138,12 @@ export const getCommentStats = (threads: readonly CommentThread[]) => {
 export const serializeCommentsBundle = (
   threads: readonly CommentThread[],
   now = Date.now(),
+  sceneKey?: string,
 ) => {
   const bundle: CommentsExportBundle = {
     type: "excalidraw-comments",
     version: 1,
+    sceneKey,
     exportedAt: now,
     threads: [...threads],
   };
@@ -185,27 +188,49 @@ export const isCommentThread = (value: unknown): value is CommentThread =>
   value.replies.every(isReply) &&
   new Set(value.replies.map((reply) => reply.id)).size === value.replies.length;
 
+export const getEmbeddedCommentThreads = (
+  customData: unknown,
+): CommentThread[] => {
+  if (!isRecord(customData)) {
+    return [];
+  }
+  const review = customData.excalidrawComments;
+  return isRecord(review) &&
+    review.version === 1 &&
+    Array.isArray(review.threads) &&
+    review.threads.every(isCommentThread)
+    ? review.threads
+    : [];
+};
+
 export const parseCommentsBundle = (
   rawJson: string,
-): { ok: true; threads: CommentThread[] } | { ok: false; error: string } => {
+):
+  | { ok: true; threads: CommentThread[]; sceneKey?: string }
+  | { ok: false; error: string } => {
   try {
     const bundle: unknown = JSON.parse(rawJson);
     if (!isRecord(bundle) || bundle.type !== "excalidraw-comments") {
-      return { ok: false, error: "Choose an Excalidraw comments JSON file." };
+      return { ok: false, error: t("comments.invalidFile") };
     }
     if (bundle.version !== 1) {
-      return { ok: false, error: "Unsupported comments file version." };
+      return { ok: false, error: t("comments.unsupportedVersion") };
     }
     if (
       !isTimestamp(bundle.exportedAt) ||
+      (bundle.sceneKey !== undefined && !hasText(bundle.sceneKey)) ||
       !Array.isArray(bundle.threads) ||
       !bundle.threads.every(isCommentThread)
     ) {
-      return { ok: false, error: "The comments file contains invalid data." };
+      return { ok: false, error: t("comments.invalidData") };
     }
-    return { ok: true, threads: bundle.threads };
+    return {
+      ok: true,
+      threads: bundle.threads,
+      ...(hasText(bundle.sceneKey) && { sceneKey: bundle.sceneKey }),
+    };
   } catch {
-    return { ok: false, error: "The comments file contains invalid JSON." };
+    return { ok: false, error: t("comments.invalidJson") };
   }
 };
 

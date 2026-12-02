@@ -3,6 +3,9 @@ import { flushSync } from "react-dom";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { getDefaultAppState } from "@excalidraw/excalidraw/appState";
 import { restoreElements } from "@excalidraw/excalidraw/data/restore";
+import { t } from "@excalidraw/excalidraw/i18n";
+import { normalizeSVG } from "@excalidraw/element";
+import { dataURLToString } from "@excalidraw/excalidraw/data/blob";
 
 import type {
   AppState,
@@ -13,6 +16,10 @@ import type {
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 
 import { appJotaiStore, atom } from "../app-jotai";
+import {
+  getEmbeddedCommentThreads,
+  mergeImportedThreads,
+} from "../comments/commentUtils";
 import {
   commentAuthorAtom,
   commentThreadsAtom,
@@ -32,6 +39,7 @@ import {
 } from "../presentation/presentationState";
 import {
   createDefaultPresentationConfig,
+  getCanvasFrames,
   syncPresentationConfig,
 } from "../presentation/slideUtils";
 import { loadPresentationConfig } from "../presentation/storage";
@@ -59,6 +67,14 @@ export const projectReadyAtom = atom(false);
 export const projectBusyAtom = atom(false);
 export const projectSaveStateAtom = atom<"saved" | "saving" | "error">("saved");
 export const recentProjectsAtom = atom<ProjectSummary[]>([]);
+
+const validDocumentId = (value: unknown): value is string =>
+  typeof value === "string" &&
+  value.trim().length > 0 &&
+  value.length <= 256 &&
+  !["__proto__", "prototype", "constructor", LEGACY_DOCUMENT_ID].includes(
+    value,
+  );
 
 const errorText = (error: unknown) =>
   error instanceof Error
@@ -141,27 +157,48 @@ export class ProjectManager {
       replaceCommentsForDocument(saved.comments);
       replacePresentationForDocument(saved.presentation);
     } else {
+      const canvasId = fallback?.appState?.canvasId;
+      const documentId = validDocumentId(canvasId) ? canvasId : nanoid();
+      const legacyId = validDocumentId(canvasId)
+        ? canvasId
+        : LEGACY_DOCUMENT_ID;
       // Read durable legacy metadata directly: a previous best-effort hydrate
       // may have cached empty fallbacks after a transient IndexedDB failure.
-      const metadata = external
-        ? { comments: [], presentation: createDefaultPresentationConfig() }
-        : await Promise.all([
-            loadCommentThreads(LEGACY_DOCUMENT_ID, { strict: true }),
-            loadPresentationConfig(LEGACY_DOCUMENT_ID, { strict: true }),
-          ])
-            .then(([comments, presentation]) => ({ comments, presentation }))
-            .catch((error) => {
-              if (!this.disposed) {
-                this.reportError(error);
-              }
-              throw error;
-            });
+      const previousCanvas =
+        validDocumentId(canvasId) && !this.suspended
+          ? await this.repository.load(canvasId)
+          : null;
+      const metadata =
+        previousCanvas ||
+        (external && (!validDocumentId(canvasId) || this.suspended)
+          ? { comments: [], presentation: createDefaultPresentationConfig() }
+          : await Promise.all([
+              loadCommentThreads(legacyId, { strict: true }),
+              loadPresentationConfig(legacyId, {
+                strict: true,
+                frameIds: getCanvasFrames(fallback?.elements || []).map(
+                  (frame) => frame.id,
+                ),
+              }),
+            ])
+              .then(([comments, presentation]) => ({ comments, presentation }))
+              .catch((error) => {
+                if (!this.disposed) {
+                  this.reportError(error);
+                }
+                throw error;
+              }));
       if (this.disposed) {
         return { scene: fallback, restored: false };
       }
       // Preserve the fixed-key data and assign the migrated canvas a unique ID.
-      setActiveDocumentId(nanoid());
-      replaceCommentsForDocument(metadata.comments);
+      setActiveDocumentId(documentId);
+      replaceCommentsForDocument(
+        mergeImportedThreads(
+          metadata.comments,
+          getEmbeddedCommentThreads(fallback?.customData),
+        ).threads,
+      );
       replacePresentationForDocument(metadata.presentation);
     }
     if (saved && !this.suspended) {
@@ -183,12 +220,25 @@ export class ProjectManager {
       ? {
           scene: {
             ...saved.scene,
-            appState: { ...saved.scene.appState, name: saved.name },
+            appState: {
+              ...saved.scene.appState,
+              name: saved.name,
+              canvasId: saved.documentId,
+            },
             scrollToContent: true,
           },
           restored: true,
         }
-      : { scene: fallback, restored: false };
+      : {
+          scene: {
+            ...fallback,
+            appState: {
+              ...fallback?.appState,
+              canvasId: getActiveDocumentId(),
+            },
+          },
+          restored: false,
+        };
   }
 
   observe() {
@@ -214,7 +264,7 @@ export class ProjectManager {
     const elements = this.api.getSceneElements();
     return createProjectBundle({
       documentId: getActiveDocumentId(),
-      name: this.api.getAppState().name?.trim() || "Untitled project",
+      name: this.api.getAppState().name?.trim() || t("localProjects.untitled"),
       elements,
       appState: this.api.getAppState(),
       files: this.api.getFiles(),
@@ -317,15 +367,46 @@ export class ProjectManager {
     elements: readonly ExcalidrawElement[];
     appState?: Partial<AppState> | null;
     files?: BinaryFiles | null;
+    customData?: unknown;
   }) {
+    this.ensureCanSwitch();
+    const canvasId = scene.appState?.canvasId;
+    const documentId = validDocumentId(canvasId) ? canvasId : nanoid();
+    this.switching = true;
+    appJotaiStore.set(projectBusyAtom, true);
+    let metadata;
+    try {
+      const existing =
+        documentId === getActiveDocumentId()
+          ? this.snapshot()
+          : await this.repository.load(documentId);
+      metadata = existing || {
+        comments: await loadCommentThreads(documentId, { strict: true }),
+        presentation: await loadPresentationConfig(documentId, {
+          strict: true,
+          frameIds: getCanvasFrames(scene.elements).map((frame) => frame.id),
+        }),
+      };
+    } finally {
+      this.switching = false;
+      if (!this.disposed) {
+        appJotaiStore.set(projectBusyAtom, false);
+      }
+    }
+    if (this.disposed) {
+      return;
+    }
     const bundle = createProjectBundle({
-      documentId: nanoid(),
-      name: scene.appState?.name?.trim() || "Imported drawing",
+      documentId,
+      name: scene.appState?.name?.trim() || t("localProjects.imported"),
       elements: scene.elements,
       appState: scene.appState || getDefaultAppState(),
       files: scene.files || {},
-      presentation: createDefaultPresentationConfig(),
-      comments: [],
+      presentation: metadata.presentation,
+      comments: mergeImportedThreads(
+        metadata.comments,
+        getEmbeddedCommentThreads(scene.customData),
+      ).threads,
     });
     await this.openBundle(bundle, false);
   }
@@ -334,7 +415,7 @@ export class ProjectManager {
     await this.openBundle(
       createProjectBundle({
         documentId: nanoid(),
-        name: "Untitled project",
+        name: t("localProjects.untitled"),
         elements: [],
         appState: getDefaultAppState(),
         files: {},
@@ -392,7 +473,9 @@ export class ProjectManager {
       this.remember(bundle.documentId);
       appJotaiStore.set(persistenceErrorAtom, null);
       appJotaiStore.set(projectSaveStateAtom, "saved");
-      this.api.setToast({ message: `Opened ${bundle.name}` });
+      this.api.setToast({
+        message: t("localProjects.opened", { name: bundle.name }),
+      });
       await this.refreshRecent();
     } catch (error) {
       if (this.disposed) {
@@ -422,6 +505,27 @@ export class ProjectManager {
     const existingFiles = this.api.getFiles();
     for (const [id, file] of Object.entries(bundle.scene.files)) {
       if (existingFiles[id] && existingFiles[id].dataURL !== file.dataURL) {
+        if (
+          file.mimeType === "image/svg+xml" &&
+          existingFiles[id].mimeType === "image/svg+xml"
+        ) {
+          const svgText = (value: typeof file.dataURL) =>
+            value.slice(0, value.indexOf(",")).includes(";base64")
+              ? dataURLToString(value)
+              : decodeURIComponent(value.slice(value.indexOf(",") + 1));
+          // The SDK adds a missing viewBox and increments an SVG's version on
+          // first load. Reopening that original file is the same attachment.
+          try {
+            if (
+              normalizeSVG(svgText(existingFiles[id].dataURL)) ===
+              normalizeSVG(svgText(file.dataURL))
+            ) {
+              continue;
+            }
+          } catch {
+            // Invalid or genuinely different SVGs still fail before switching.
+          }
+        }
         throw new Error("An image ID conflicts with an image already open.");
       }
     }
@@ -450,6 +554,7 @@ export class ProjectManager {
         ...getDefaultAppState(),
         ...bundle.scene.appState,
         name: bundle.name,
+        canvasId: bundle.documentId,
         theme: this.api.getAppState().theme,
         isLoading: false,
         openSidebar: { name: "default", tab: "projects" },
@@ -507,12 +612,19 @@ export class ProjectManager {
     this.switching = true;
     appJotaiStore.set(projectBusyAtom, true);
     try {
+      // Room metadata may still be hydrating after its canvas ID changed.
+      // Suspended flush waits for that metadata without saving the room over a
+      // local project, then the snapshot can safely include the complete data.
+      await this.flush();
+      if (this.disposed) {
+        return;
+      }
       const bundle = keepRemoteState
         ? this.snapshot()
         : this.collaborationBackup ||
           createProjectBundle({
             documentId: nanoid(),
-            name: "Untitled project",
+            name: t("localProjects.untitled"),
             elements: [],
             appState: getDefaultAppState(),
             files: {},

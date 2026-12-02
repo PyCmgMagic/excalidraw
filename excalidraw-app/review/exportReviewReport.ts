@@ -1,3 +1,5 @@
+import { t } from "@excalidraw/excalidraw/i18n";
+
 import type { NonDeletedExcalidrawElement } from "@excalidraw/element/types";
 import type {
   BinaryFiles,
@@ -52,7 +54,7 @@ export const exportReviewReport = async (
       elements: snapshot.elements,
       threads: snapshot.threads,
       frameSvgs,
-      title: name?.trim() || "Canvas review",
+      title: name?.trim() || t("frameReview.reportTitle"),
       generatedAt,
     });
     const blob = new win.Blob([html], { type: "text/html;charset=utf-8" });
@@ -67,9 +69,9 @@ export const exportReviewReport = async (
       link.remove();
       win.setTimeout(() => win.URL.revokeObjectURL(url), 60_000);
     }
-    api.setToast({ message: "Review report exported" });
+    api.setToast({ message: t("frameReview.exported") });
   } catch (error) {
     console.warn("Could not export the review report", error);
-    api.setToast({ message: "Could not export the review report" });
+    api.setToast({ message: t("frameReview.exportFailed") });
   }
 };

@@ -157,7 +157,9 @@ const makeAPI = (bundle: ProjectBundle) => {
     }),
     addFiles: vi.fn<ExcalidrawImperativeAPI["addFiles"]>((added) => {
       for (const file of added) {
-        files[file.id] = file;
+        if (!files[file.id]) {
+          files[file.id] = file;
+        }
       }
     }),
     updateScene: vi.fn<ExcalidrawImperativeAPI["updateScene"]>((next) => {
@@ -225,8 +227,105 @@ afterEach(() => {
 });
 
 describe("project manager documents", () => {
+  it("reopens an SVG package after the SDK has normalized its cached viewBox", async () => {
+    const original = makeBundle("svg-reopen");
+    const file = Object.values(original.scene.files)[0];
+    file.mimeType = "image/svg+xml";
+    const svg =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10"/></svg>';
+    file.dataURL = `data:image/svg+xml;base64,${btoa(svg)}` as DataURL;
+    const { manager, api } = await setup(original);
+    api.getFiles()[file.id] = {
+      ...file,
+      version: 2,
+      dataURL: `data:image/svg+xml;base64,${btoa(
+        svg.replace('height="10">', 'height="10" viewBox="0 0 20 10">'),
+      )}` as DataURL,
+    };
+    await expect(
+      manager.openFile(serializeProjectBundle(original)),
+    ).resolves.toBeUndefined();
+    expect(manager.snapshot().comments).toEqual(original.comments);
+    expect(manager.snapshot().scene.files[file.id].version).toBe(2);
+  });
+
+  it("keeps saved review metadata when an external native URL reopens the same canvas", async () => {
+    const original = makeBundle("external-existing-canvas");
+    const { repository } = makeRepository([original]);
+    const manager = managerFor(makeAPI(original), repository);
+    const initialized = await manager.initialize(original.scene, true);
+    expect(initialized.restored).toBe(false);
+    expect(getActiveDocumentId()).toBe(original.documentId);
+    expect(appJotaiStore.get(commentThreadsAtom)).toEqual(original.comments);
+    expect(appJotaiStore.get(presentationConfigAtom)).toEqual(
+      original.presentation,
+    );
+  });
+
+  it("recovers the fork's canvas-scoped comments and slides under the same project identity", async () => {
+    const original = makeBundle("previous-fork-canvas");
+    const commentsStore = createStore(
+      "excalidraw-comments-db",
+      "comments-store",
+    );
+    const slidesStore = createStore(
+      "excalidraw-presentation-db",
+      "presentation-store",
+    );
+    await clear(commentsStore);
+    await clear(slidesStore);
+    await set(
+      `comment-threads-v2:${original.documentId}`,
+      original.comments,
+      commentsStore,
+    );
+    await set(
+      `presentation-config-v2:${original.documentId}`,
+      original.presentation,
+      slidesStore,
+    );
+    const { repository, records } = makeRepository();
+    const manager = managerFor(makeAPI(original), repository);
+    const restored = await manager.initialize(original.scene);
+    expect(getActiveDocumentId()).toBe(original.documentId);
+    expect(restored.scene?.appState?.canvasId).toBe(original.documentId);
+    expect(manager.snapshot().comments).toEqual(original.comments);
+    expect(manager.snapshot().presentation).toEqual(original.presentation);
+    await manager.flush();
+    expect(records.get(original.documentId)?.scene.appState.canvasId).toBe(
+      original.documentId,
+    );
+  });
+
+  it("reopens a native canvas with existing notes and merges embedded comments without duplicates", async () => {
+    const original = makeBundle("native-reopen");
+    const { manager, api } = await setup(original);
+    const incoming = JSON.parse(
+      JSON.stringify(original.comments[0]),
+    ) as typeof original.comments[number];
+    incoming.updatedAt++;
+    incoming.replies.push({
+      id: "new-embedded-reply",
+      author: "Peer",
+      content: "Reviewed",
+      createdAt: 101,
+    });
+    const scene = {
+      ...original.scene,
+      customData: { excalidrawComments: { version: 1, threads: [incoming] } },
+    };
+    await manager.openNative(scene);
+    await manager.openNative(scene);
+    expect(getActiveDocumentId()).toBe(original.documentId);
+    expect(api.getAppState().canvasId).toBe(original.documentId);
+    expect(manager.snapshot().presentation).toEqual(original.presentation);
+    expect(manager.snapshot().comments).toHaveLength(1);
+    expect(manager.snapshot().comments[0].replies).toHaveLength(2);
+  });
+
   it("migrates the legacy canvas without deleting or overwriting legacy metadata", async () => {
     const legacy = makeBundle("legacy-fixture");
+    legacy.scene.appState.canvasId = null;
     const commentsStore = createStore(
       "excalidraw-comments-db",
       "comments-store",
@@ -261,7 +360,11 @@ describe("project manager documents", () => {
     ).toBeNull();
     await manager.flush();
 
-    expect(initialized).toEqual({ scene: legacy.scene, restored: false });
+    const migratedScene = {
+      ...legacy.scene,
+      appState: { ...legacy.scene.appState, canvasId: getActiveDocumentId() },
+    };
+    expect(initialized).toEqual({ scene: migratedScene, restored: false });
     expect(getActiveDocumentId()).not.toBe(LEGACY_DOCUMENT_ID);
     expect(
       document.defaultView!.sessionStorage.getItem(ACTIVE_PROJECT_KEY),
@@ -272,7 +375,7 @@ describe("project manager documents", () => {
     expect(records.get(getActiveDocumentId())).toMatchObject({
       comments: legacy.comments,
       presentation: legacy.presentation,
-      scene: legacy.scene,
+      scene: migratedScene,
     });
     expect(await get("comment-threads-v1", commentsStore)).toEqual(
       legacy.comments,
@@ -286,6 +389,7 @@ describe("project manager documents", () => {
     "does not migrate empty metadata when the legacy %s read fails and can retry",
     async (source) => {
       const legacy = makeBundle("durable-legacy");
+      legacy.scene.appState.canvasId = null;
       const cached = makeBundle("cached-before-migration");
       const failure = new Error(`Unable to read legacy ${source}`);
       const loadComments = vi
@@ -336,6 +440,7 @@ describe("project manager documents", () => {
       });
       expect(loadPresentation).toHaveBeenCalledWith(LEGACY_DOCUMENT_ID, {
         strict: true,
+        frameIds: legacy.presentation.slideOrder,
       });
 
       await manager.initialize(legacy.scene);

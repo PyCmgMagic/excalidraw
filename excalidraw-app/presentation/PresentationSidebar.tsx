@@ -10,6 +10,7 @@ import {
   frameToolIcon,
   playerPlayIcon,
 } from "@excalidraw/excalidraw/components/icons";
+import { useI18n } from "@excalidraw/excalidraw/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import type {
@@ -31,126 +32,30 @@ import {
   createSlideFrame,
   exportSlidesHandout,
   focusFrameInEditor,
-  hydratePresentationConfig,
   moveSlide,
   persistPresentationConfig,
+  presentationCanvasIdAtom,
   presentationConfigAtom,
   presentationHydratedAtom,
-  renderSlideSvg,
   setSlideAspectRatio,
   startPresentation,
   updateSlideMeta,
 } from "./presentationState";
 import {
   getActiveSlides,
-  getFrameContentSignature,
   resolveSlides,
   syncPresentationConfig,
 } from "./slideUtils";
 
 import "./PresentationSidebar.scss";
 
-import type { ResolvedSlide } from "./types";
+import { SlideThumbnail } from "./SlideThumbnail";
 
 type SceneSnapshot = {
   elements: readonly NonDeletedExcalidrawElement[];
   version: number;
   background: string;
   files: BinaryFiles;
-};
-
-type Thumbnail = { key: string; url: string };
-// Limit retained image data across sidebar tab switches. Editors are independent.
-const thumbnailCaches = new WeakMap<
-  ExcalidrawImperativeAPI,
-  Map<string, Thumbnail>
->();
-
-const SlideThumbnail = ({
-  api,
-  frame,
-  signature,
-}: {
-  api: ExcalidrawImperativeAPI;
-  frame: ResolvedSlide["frame"];
-  signature: string;
-}) => {
-  const container = useRef<HTMLSpanElement>(null);
-  const [visible, setVisible] = useState(false);
-  const [preview, setPreview] = useState<Thumbnail | undefined>(() =>
-    thumbnailCaches.get(api)?.get(frame.id),
-  );
-
-  useEffect(() => {
-    const node = container.current;
-    const ownerWindow = node?.ownerDocument.defaultView;
-    if (!node || !ownerWindow?.IntersectionObserver) {
-      setVisible(true);
-      return;
-    }
-    const observer = new ownerWindow.IntersectionObserver(
-      ([entry]) => setVisible(entry.isIntersecting),
-      { rootMargin: "100px" },
-    );
-    observer.observe(node);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const doc = container.current?.ownerDocument;
-    const win = doc?.defaultView;
-    if (!visible || !doc || !win || preview?.key === signature) {
-      return;
-    }
-    let cancelled = false;
-    const timeout = win.setTimeout(async () => {
-      try {
-        const svg = await renderSlideSvg(
-          frame,
-          api.getSceneElements(),
-          api.getFiles(),
-          api.getAppState().viewBackgroundColor,
-          doc,
-        );
-        if (!cancelled) {
-          const image = {
-            key: signature,
-            url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
-          };
-          const cache =
-            thumbnailCaches.get(api) ?? new Map<string, Thumbnail>();
-          cache.delete(frame.id);
-          cache.set(frame.id, image);
-          if (cache.size > 48) {
-            const oldest = cache.keys().next();
-            if (!oldest.done) {
-              cache.delete(oldest.value);
-            }
-          }
-          thumbnailCaches.set(api, cache);
-          setPreview(image);
-        }
-      } catch {
-        if (!cancelled) {
-          setPreview({ key: signature, url: "" });
-        }
-      }
-    }, 160);
-    return () => {
-      cancelled = true;
-      win.clearTimeout(timeout);
-    };
-  }, [api, frame, signature, visible, preview?.key]);
-
-  return (
-    <span className="presentation-sidebar__thumbnail" ref={container}>
-      {preview?.url ? (
-        <img src={preview.url} alt="" draggable={false} />
-      ) : (
-        <span aria-hidden="true">{frameToolIcon}</span>
-      )}
-    </span>
-  );
 };
 
 const IconButton = ({
@@ -176,7 +81,14 @@ const IconButton = ({
   </button>
 );
 
-const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
+const SidebarEditor = ({
+  api,
+  canvasId,
+}: {
+  api: ExcalidrawImperativeAPI;
+  canvasId: string;
+}) => {
+  const { t, langCode } = useI18n();
   const config = useAtomValue(presentationConfigAtom, { store: appJotaiStore });
   const threads = useAtomValue(commentThreadsAtom, { store: appJotaiStore });
   const commentsHydrated = useAtomValue(commentsHydratedAtom, {
@@ -186,6 +98,7 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [includeSpeakerNotes, setIncludeSpeakerNotes] = useState(false);
   const root = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -198,7 +111,11 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
     let previous: SceneSnapshot | null = null;
     const read = () => {
       const appState = api.getAppState();
-      if (appState.isLoading) {
+      if (
+        appState.isLoading ||
+        appJotaiStore.get(presentationCanvasIdAtom) !== canvasId ||
+        !appJotaiStore.get(presentationHydratedAtom)
+      ) {
         return;
       }
       const elements = api.getSceneElements();
@@ -225,11 +142,13 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
     const unsubscribe = api.onChange(read);
     read();
     return unsubscribe;
-  }, [api]);
+  }, [api, canvasId]);
 
   const slides = useMemo(
     () => (scene ? resolveSlides(config, scene.elements) : []),
-    [config, scene],
+    // Unnamed frames use the active language for their generated titles.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [config, scene, langCode],
   );
   const previews = useMemo(() => {
     const children = new Map<string, NonDeletedExcalidrawElement[]>();
@@ -264,6 +183,7 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
         api,
         slides,
         root.current?.ownerDocument.defaultView,
+        includeSpeakerNotes,
       );
     } finally {
       setExporting(false);
@@ -271,19 +191,22 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
   };
 
   if (!scene) {
-    return <p role="status">Loading slides…</p>;
+    return <p role="status">{t("presentation.loading")}</p>;
   }
 
   return (
     <section
       ref={root}
       className="presentation-sidebar"
-      aria-label="Presentation"
+      aria-label={t("presentation.title")}
     >
       <header className="presentation-sidebar__header">
-        <h2>Presentation</h2>
+        <h2>{t("presentation.title")}</h2>
         <span className="presentation-sidebar__count">
-          {activeCount} active / {slides.length} total
+          {t("presentation.count", {
+            active: activeCount,
+            total: slides.length,
+          })}
         </span>
       </header>
       <button
@@ -292,13 +215,13 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
         disabled={!activeCount}
         onClick={() => startPresentation(api, undefined, shouldAnimate())}
       >
-        {playerPlayIcon} Start Presentation
+        {playerPlayIcon} {t("presentation.start")}
       </button>
       <div className="presentation-sidebar__toolbar">
         <div
           className="presentation-sidebar__ratios"
           role="group"
-          aria-label="New slide aspect ratio"
+          aria-label={t("presentation.aspectRatio")}
         >
           {(["16:9", "4:3"] as const).map((ratio) => (
             <button
@@ -312,7 +235,7 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
           ))}
         </div>
         <button type="button" onClick={createSlide}>
-          {PlusIcon} New Slide
+          {PlusIcon} {t("presentation.newSlide")}
         </button>
         <button
           type="button"
@@ -320,25 +243,38 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
           disabled={!activeCount || exporting}
           onClick={exportHandout}
         >
-          {downloadIcon} {exporting ? "Exporting…" : "Export Handout"}
+          {downloadIcon}{" "}
+          {t(
+            exporting ? "presentation.exporting" : "presentation.exportHandout",
+          )}
         </button>
+        <label className="presentation-sidebar__handout-notes">
+          <input
+            type="checkbox"
+            checked={includeSpeakerNotes}
+            disabled={!activeCount || exporting}
+            onChange={(event) => setIncludeSpeakerNotes(event.target.checked)}
+          />
+          {t("presentation.includeNotes")}
+        </label>
       </div>
       {slides.length === 0 ? (
         <div className="presentation-sidebar__empty">
           <span aria-hidden="true">{frameToolIcon}</span>
-          <p>Each Frame on the canvas becomes a slide.</p>
+          <p>{t("presentation.empty")}</p>
           <button
             type="button"
             className="presentation-sidebar__primary"
             onClick={createSlide}
           >
-            {PlusIcon} Create First Slide ({config.aspectRatio})
+            {PlusIcon}{" "}
+            {t("presentation.createFirst", { ratio: config.aspectRatio })}
           </button>
         </div>
       ) : (
         <ol
           className="presentation-sidebar__slides"
-          aria-label="Slide order"
+          aria-label={t("presentation.order")}
           onDragLeave={(event) => {
             const next = event.relatedTarget;
             const ownerWindow = event.currentTarget.ownerDocument.defaultView;
@@ -354,17 +290,6 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
           {slides.map((slide, index) => {
             const id = slide.frame.id;
             const children = previews.get(id) ?? [];
-            const fileVersions = children.flatMap((el) => {
-              if (el.type !== "image" || !el.fileId) {
-                return [];
-              }
-              const file = scene.files[el.fileId];
-              return [file ? file.version ?? file.created : "missing"];
-            });
-            const signature = `${getFrameContentSignature(
-              slide.frame,
-              children,
-            )}|${fileVersions.join(",")}|${scene.background}`;
             const drop =
               id === dropTarget && draggedIndex >= 0 && draggedIndex !== index;
             return (
@@ -395,7 +320,7 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
                     className="presentation-sidebar__handle"
                     draggable
                     aria-hidden="true"
-                    title="Drag to reorder"
+                    title={t("presentation.reorder")}
                     onDragStart={(event) => {
                       event.dataTransfer.effectAllowed = "move";
                       event.dataTransfer.setData("text/plain", id);
@@ -412,11 +337,17 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
                     {String(index + 1).padStart(2, "0")}
                   </span>
                   <span className="presentation-sidebar__element-count">
-                    {slide.childCount}{" "}
-                    {slide.childCount === 1 ? "element" : "elements"}
+                    {t(
+                      slide.childCount === 1
+                        ? "presentation.oneElement"
+                        : "presentation.elements",
+                      { count: slide.childCount },
+                    )}
                   </span>
                   {slide.hidden && (
-                    <span className="presentation-sidebar__hidden">Hidden</span>
+                    <span className="presentation-sidebar__hidden">
+                      {t("presentation.hidden")}
+                    </span>
                   )}
                 </div>
                 <button
@@ -425,12 +356,13 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
                   onClick={() =>
                     focusFrameInEditor(api, slide.frame, shouldAnimate())
                   }
-                  aria-label={`Go to ${slide.title} on canvas`}
+                  aria-label={t("presentation.goTo", { title: slide.title })}
                 >
                   <SlideThumbnail
                     api={api}
                     frame={slide.frame}
-                    signature={signature}
+                    childrenInFrame={children}
+                    className="presentation-sidebar__thumbnail"
                   />
                   <span className="presentation-sidebar__title">
                     {slide.title}
@@ -441,33 +373,39 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
                     type="button"
                     className="presentation-sidebar__review"
                     disabled={!commentsHydrated}
-                    aria-label={`Review ${slide.title}: ${
-                      reviewStats.get(id)?.open ?? 0
-                    } open comments`}
+                    aria-label={t("frameReview.reviewPage", {
+                      title: slide.title,
+                      count: reviewStats.get(id)?.open ?? 0,
+                    })}
                     onClick={(event) =>
                       reviewFrame(api, id, event.currentTarget.ownerDocument)
                     }
                   >
-                    Review (
-                    {commentsHydrated ? reviewStats.get(id)?.open ?? 0 : "…"}{" "}
-                    open)
+                    {t("frameReview.reviewCount", {
+                      count: commentsHydrated
+                        ? reviewStats.get(id)?.open ?? 0
+                        : "…",
+                    })}
                   </button>
                   <IconButton
-                    label={`Move ${slide.title} up`}
+                    label={t("presentation.moveUp", { title: slide.title })}
                     disabled={index === 0}
                     onClick={() => moveSlide(index, index - 1)}
                   >
                     {BringForwardIcon}
                   </IconButton>
                   <IconButton
-                    label={`Move ${slide.title} down`}
+                    label={t("presentation.moveDown", { title: slide.title })}
                     disabled={index === slides.length - 1}
                     onClick={() => moveSlide(index, index + 1)}
                   >
                     {SendBackwardIcon}
                   </IconButton>
                   <IconButton
-                    label={`${slide.hidden ? "Show" : "Hide"} ${slide.title}`}
+                    label={t(
+                      slide.hidden ? "presentation.show" : "presentation.hide",
+                      { title: slide.title },
+                    )}
                     onClick={() =>
                       updateSlideMeta(id, { hidden: !slide.hidden })
                     }
@@ -475,7 +413,7 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
                     {slide.hidden ? eyeClosedIcon : eyeIcon}
                   </IconButton>
                   <IconButton
-                    label={`Play from here: ${slide.title}`}
+                    label={t("presentation.playFrom", { title: slide.title })}
                     disabled={slide.hidden}
                     onClick={() => startPresentation(api, id, shouldAnimate())}
                   >
@@ -483,10 +421,12 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
                   </IconButton>
                 </div>
                 <details className="presentation-sidebar__notes">
-                  <summary>Speaker Notes</summary>
+                  <summary>{t("presentation.notesHeading")}</summary>
                   <textarea
                     rows={3}
-                    aria-label={`Speaker notes for ${slide.title}`}
+                    aria-label={t("presentation.notesFor", {
+                      title: slide.title,
+                    })}
                     value={slide.notes}
                     onChange={(event) =>
                       updateSlideMeta(id, { notes: event.target.value })
@@ -503,16 +443,17 @@ const SidebarEditor = ({ api }: { api: ExcalidrawImperativeAPI }) => {
 };
 
 export const PresentationSidebar = () => {
+  const { t } = useI18n();
   const api = useExcalidrawAPI();
   const hydrated = useAtomValue(presentationHydratedAtom, {
     store: appJotaiStore,
   });
-  useEffect(() => {
-    void hydratePresentationConfig();
-  }, []);
-  return api && hydrated ? (
-    <SidebarEditor api={api} />
+  const canvasId = useAtomValue(presentationCanvasIdAtom, {
+    store: appJotaiStore,
+  });
+  return api && hydrated && canvasId ? (
+    <SidebarEditor key={canvasId} api={api} canvasId={canvasId} />
   ) : (
-    <p role="status">Loading slides…</p>
+    <p role="status">{t("presentation.loading")}</p>
   );
 };

@@ -1,0 +1,41 @@
+name: Windows clean reproduction
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  reproduce:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22.14.0'
+      - name: Install pnpm and dependencies
+        run: |
+          npm install --global pnpm@11.28.12
+          node --version
+          pnpm --version
+          pnpm install --frozen-lockfile
+      - run: pnpm test:typecheck
+      - run: pnpm vitest run excalidraw-app/
+      - run: pnpm vitest run packages/
+      - run: pnpm build
+      - name: Start the README dev server and check HTTP
+        run: |
+          log="$RUNNER_TEMP/dev-server.log"
+          pnpm start > "$log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          url=http://localhost:3001/
+          status=$(curl --silent --retry 45 --retry-delay 2 --retry-connrefused \
+            --max-time 5 --output /dev/null --write-out '%{http_code}' "$url") || { cat "$log"; exit 1; }
+          echo "$url HTTP $status"
+          test "$status" = 200
+          echo "Windows $ImageOS · Node $(node --version) · pnpm $(pnpm --version) · HTTP $status · $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"

@@ -94,6 +94,19 @@ describe("presentation document storage", () => {
     expect(await loading).toEqual(config);
   });
 
+  it("reads old canvas records without removing them and prefers newer project settings", async () => {
+    const oldKey = "presentation-config-v2:imported-canvas";
+    await idb.set(oldKey, config, store);
+    expect(
+      await loadPresentationConfig("imported-canvas", { strict: true }),
+    ).toEqual(config);
+
+    const updated = { ...config, updatedAt: 250 };
+    await savePresentationConfig(updated, "imported-canvas");
+    expect(await loadPresentationConfig("imported-canvas")).toEqual(updated);
+    expect(await idb.get(oldKey, store)).toEqual(config);
+  });
+
   it("propagates write failures instead of reporting a successful save", async () => {
     const failure = new Error("Storage unavailable");
     vi.mocked(idb.set).mockRejectedValueOnce(failure);

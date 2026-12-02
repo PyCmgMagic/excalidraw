@@ -343,6 +343,9 @@ const validateAppState = (value: unknown) => {
     }
   }
   if (
+    (appState.canvasId !== undefined &&
+      appState.canvasId !== null &&
+      !isId(appState.canvasId)) ||
     (appState.gridModeEnabled !== undefined &&
       typeof appState.gridModeEnabled !== "boolean") ||
     (appState.viewBackgroundColor !== undefined &&
@@ -510,7 +513,12 @@ export const createProjectBundle = (
     comments: input.comments,
   });
   const native: ExportedDataState = JSON.parse(
-    serializeAsJSON(input.elements, input.appState, input.files, "local"),
+    serializeAsJSON(
+      input.elements,
+      { ...input.appState, canvasId: input.documentId },
+      input.files,
+      "local",
+    ),
   );
   const candidate = {
     type: "excalidraw-project",

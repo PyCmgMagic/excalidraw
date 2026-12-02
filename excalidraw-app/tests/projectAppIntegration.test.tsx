@@ -11,6 +11,9 @@ import {
 } from "@excalidraw/excalidraw/tests/test-utils";
 import { getDefaultAppState } from "@excalidraw/excalidraw/appState";
 import { newImageElement } from "@excalidraw/element";
+import { actionClearCanvas } from "@excalidraw/excalidraw/actions/actionCanvas";
+import { actionLoadScene } from "@excalidraw/excalidraw/actions/actionExport";
+import * as filesystem from "@excalidraw/excalidraw/data/filesystem";
 
 import type { DataURL, FileId } from "@excalidraw/element/types";
 
@@ -26,6 +29,11 @@ import {
 import { projectRepository } from "../projects/projectStorage";
 import { createProjectBundle } from "../projects/projectBundle";
 import { createDefaultPresentationConfig } from "../presentation/slideUtils";
+import { createCommentThread } from "../comments/commentUtils";
+import {
+  commentThreadsAtom,
+  replaceCommentsForDocument,
+} from "../comments/commentsState";
 
 import type { ProjectBundle } from "../projects/projectBundle";
 
@@ -243,6 +251,65 @@ it("keeps the active pointer and blocks editing when stored data cannot be read"
   expect(h.app.props.interaction).toBe(false);
   expect(localStorage.getItem(ACTIVE_PROJECT_KEY)).toBe("unreadable");
   expect(projectRepository.save).not.toHaveBeenCalled();
+});
+
+it("Clear saves the old drawing and comments before opening an empty project", async () => {
+  await render(<ExcalidrawApp />);
+  const originalId = getActiveDocumentId();
+  API.updateScene({ elements: [rectangle("clear-original")] });
+  const note = createCommentThread(
+    {
+      id: "before-clear",
+      replyId: "before-clear-reply",
+      number: 1,
+      author: "Reviewer",
+      content: "Keep with the original drawing",
+    },
+    { anchorType: "canvas", sceneX: 20, sceneY: 30 },
+  );
+  act(() => replaceCommentsForDocument([note]));
+
+  API.executeAction(actionClearCanvas);
+
+  await waitFor(() => expect(getActiveDocumentId()).not.toBe(originalId));
+  expect(h.state.canvasId).toBe(getActiveDocumentId());
+  expect(h.elements.filter((element) => !element.isDeleted)).toEqual([]);
+  expect(appJotaiStore.get(commentThreadsAtom)).toEqual([]);
+  expect(saved.get(originalId)?.scene.elements[0].id).toBe("clear-original");
+  expect(saved.get(originalId)?.comments).toEqual([note]);
+});
+
+it("opens embedded native comments under the incoming canvas identity", async () => {
+  await render(<ExcalidrawApp />);
+  const originalId = getActiveDocumentId();
+  const note = createCommentThread(
+    {
+      id: "native-thread",
+      replyId: "native-reply",
+      number: 1,
+      author: "Reviewer",
+      content: "Native review <kept>",
+    },
+    { anchorType: "canvas", sceneX: 20, sceneY: 30 },
+  );
+  const raw = serializeAsJSON(
+    [rectangle("native-shape")],
+    { ...getDefaultAppState(), canvasId: "native-review-canvas" },
+    {},
+    "local",
+    { excalidrawComments: { version: 1, threads: [note] } },
+  );
+  vi.spyOn(filesystem, "fileOpen").mockResolvedValue(
+    new File([raw], "review.excalidraw", { type: "application/json" }),
+  );
+
+  API.executeAction(actionLoadScene);
+
+  await waitFor(() => expect(h.elements[0]?.id).toBe("native-shape"));
+  expect(getActiveDocumentId()).toBe("native-review-canvas");
+  expect(h.state.canvasId).toBe("native-review-canvas");
+  expect(appJotaiStore.get(commentThreadsAtom)).toEqual([note]);
+  expect(saved.has(originalId)).toBe(true);
 });
 
 it("blocks canvas and global keyboard editing while a project switch is busy", async () => {

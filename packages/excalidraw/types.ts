@@ -432,6 +432,8 @@ export interface AppState extends ElementsState {
   minimapEnabled: boolean;
   gridStep: number;
 
+  /** Document identity, retained across file saves and browser sessions. */
+  canvasId: string | null;
   fileHandle: FileSystemFileHandle | null;
   collaborators: Map<SocketId, Collaborator>;
   stats: {
@@ -891,6 +893,8 @@ export type NativeSceneData = {
   elements: readonly ExcalidrawElement[];
   appState?: Partial<AppState> | null;
   files?: BinaryFiles | null;
+  /** Optional host extensions embedded in the native drawing file. */
+  customData?: unknown;
 };
 
 export interface ExcalidrawProps {
@@ -935,8 +939,8 @@ export interface ExcalidrawProps {
     files: BinaryFiles,
   ) => void;
   /**
-   * Called after a native drawing is parsed, before Open or a file drop replaces
-   * the current scene. Awaited so the host can save its document metadata first.
+   * Called after a native drawing is parsed, before Open, a file drop, or Clear
+   * replaces the current scene. Awaited so the host can save its document first.
    * Return false to cancel or to indicate the host has applied the scene itself.
    * Returning true/undefined preserves the default load. Rejections report an
    * error without applying the new scene. Not called for Shift-drop insertion,
@@ -1213,6 +1217,13 @@ export interface ExcalidrawProps {
       signal: AbortSignal;
     },
   ) => MaybePromise<void> | AsyncGenerator<OnExportProgress, void>;
+  /** Optional host metadata for native .excalidraw files. */
+  sceneFileData?: {
+    getForSave: (
+      canvasId: string | null,
+    ) => Record<string, unknown> | undefined;
+    onOpen: (canvasId: string, customData: unknown) => void;
+  };
 }
 
 export type SceneData = {
@@ -1225,6 +1236,7 @@ export type SceneData = {
 
 export type ExportOpts = {
   saveFileToDisk?: boolean;
+  renderSaveFileOptions?: () => JSX.Element;
   onExportToBackend?: (
     exportedElements: readonly NonDeletedExcalidrawElement[],
     appState: UIAppState,

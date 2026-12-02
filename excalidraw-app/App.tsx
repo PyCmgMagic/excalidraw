@@ -64,7 +64,6 @@ import {
 import type { RemoteExcalidrawElement } from "@excalidraw/excalidraw/data/reconcile";
 import type { RestoredDataState } from "@excalidraw/excalidraw/data/restore";
 import type {
-  FileId,
   NonDeletedExcalidrawElement,
   OrderedExcalidrawElement,
 } from "@excalidraw/element/types";
@@ -90,7 +89,6 @@ import {
 import {
   FIREBASE_STORAGE_PREFIXES,
   isExcalidrawPlusSignedUser,
-  STORAGE_KEYS,
   SYNC_BROWSER_TABS_TIMEOUT,
 } from "./app_constants";
 import { APP_ROUTES } from "./app_routes";
@@ -116,9 +114,9 @@ import {
   isCollaborationLink,
 } from "./data";
 
-import { updateStaleImageStatuses } from "./data/FileManager";
 import { FileStatusStore } from "./data/fileStatusStore";
 import {
+  getInitialDraftId,
   importFromLocalStorage,
   importUsernameFromLocalStorage,
 } from "./data/localStorage";
@@ -130,7 +128,6 @@ import {
   LocalData,
   localStorageQuotaExceededAtom,
 } from "./data/LocalData";
-import { isBrowserStorageStateNewer } from "./data/tabSync";
 import { ShareDialog, shareDialogStateAtom } from "./share/ShareDialog";
 import CollabError, { collabErrorIndicatorAtom } from "./collab/CollabError";
 import { useHandleAppTheme } from "./useHandleAppTheme";
@@ -158,20 +155,27 @@ import {
   projectSaveStateAtom,
 } from "./projects/projectManager";
 import { CommentPinsOverlay } from "./comments/CommentPinsOverlay";
+import { SceneFileCommentsOption } from "./comments/SceneFileCommentsOption";
 import {
   activeCommentIdAtom,
   isPlacingCommentAtom,
   pendingDraftAnchorAtom,
+  setCommentsScene,
+  commentSceneFileData,
   showCommentPinsAtom,
 } from "./comments/commentsState";
 import { PresentationOverlay } from "./presentation/PresentationOverlay";
 import {
+  activatePresentationCanvas,
   createSlideFrame,
   exitPresentation,
+  flushPresentationConfig,
   hydratePresentationConfig,
   presentationSessionAtom,
   startPresentation,
 } from "./presentation/presentationState";
+import { getCanvasFrames } from "./presentation/slideUtils";
+import { setActiveDocumentId } from "./projects/documentContext";
 
 import type { CollabAPI } from "./collab/Collab";
 
@@ -239,6 +243,7 @@ const shareableLinkConfirmDialog = {
 } as const;
 
 const initializeScene = async (opts: {
+  initialDraftId: string;
   collabAPI: CollabAPI | null;
   excalidrawAPI: ExcalidrawImperativeAPI;
 }): Promise<
@@ -263,12 +268,19 @@ const initializeScene = async (opts: {
     "files"
   > & {
     scrollToContent?: boolean;
+    customData?: unknown;
   } = {
     elements: restoreElements(localDataState?.elements, null, {
       repairBindings: true,
       deleteInvisibleElements: true,
     }),
-    appState: restoreAppState(localDataState?.appState, null),
+    appState: restoreAppState(
+      {
+        ...localDataState?.appState,
+        canvasId: localDataState.appState?.canvasId || opts.initialDraftId,
+      },
+      null,
+    ),
   };
 
   let roomLinkData = getCollaborationLinkData(window.location.href);
@@ -289,6 +301,7 @@ const initializeScene = async (opts: {
         );
 
         scene = {
+          customData: imported.customData,
           elements: bumpElementVersions(
             restoreElements(imported.elements, null, {
               repairBindings: true,
@@ -297,7 +310,11 @@ const initializeScene = async (opts: {
             localDataState?.elements,
           ),
           appState: restoreAppState(
-            imported.appState,
+            {
+              ...imported.appState,
+              canvasId:
+                imported.appState?.canvasId || `share-${jsonBackendMatch[1]}`,
+            },
             // local appState when importing from backend to ensure we restore
             // localStorage user settings which we do not persist on server.
             localDataState?.appState,
@@ -365,6 +382,7 @@ const initializeScene = async (opts: {
           ...restoreAppState(
             {
               ...scene?.appState,
+              canvasId: `room-${roomLinkData.roomId}`,
               theme: localDataState?.appState?.theme || scene?.appState?.theme,
             },
             excalidrawAPI.getAppState(),
@@ -418,6 +436,10 @@ const AppFeatureOverlays = () => {
 const ExcalidrawWrapper = () => {
   const excalidrawAPI = useExcalidrawAPI();
   const appRoot = useRef<HTMLDivElement>(null);
+  const initialDraftId = useRef<string | null>(null);
+  const featureCanvas = useRef<{ id: string; hasElements: boolean } | null>(
+    null,
+  );
   const shouldAnimateViewport = () =>
     !appRoot.current?.ownerDocument.defaultView?.matchMedia?.(
       "(prefers-reduced-motion: reduce)",
@@ -584,6 +606,9 @@ const ExcalidrawWrapper = () => {
       return;
     }
     const projectManager = new ProjectManager(excalidrawAPI, ownerDocument);
+    const draftId = (initialDraftId.current ??= getInitialDraftId(
+      ownerDocument.defaultView,
+    ));
     projectManager.suspended = !!collabAPI?.isCollaborating();
     appJotaiStore.set(projectManagerAtom, projectManager);
     appJotaiStore.set(projectReadyAtom, false);
@@ -594,7 +619,11 @@ const ExcalidrawWrapper = () => {
     const initialize = async () => {
       const version = ++sceneLoadVersion;
       try {
-        const data = await initializeScene({ collabAPI, excalidrawAPI });
+        const data = await initializeScene({
+          collabAPI,
+          excalidrawAPI,
+          initialDraftId: draftId,
+        });
         if (data.scene?.appState?.errorMessage) {
           setErrorMessage(
             typeof data.scene.appState.errorMessage === "string"
@@ -670,7 +699,11 @@ const ExcalidrawWrapper = () => {
         if (!window.location.hash && !window.location.search) {
           return;
         }
-        const data = await initializeScene({ collabAPI, excalidrawAPI });
+        const data = await initializeScene({
+          collabAPI,
+          excalidrawAPI,
+          initialDraftId: draftId,
+        });
         const scene = await loadImages(data);
         if (projectManager.disposed || version !== sceneLoadVersion || !scene) {
           return;
@@ -698,6 +731,7 @@ const ExcalidrawWrapper = () => {
             }),
             appState: scene.appState,
             files: scene.files,
+            customData: scene.customData,
           });
         } else if (scene.appState?.errorMessage) {
           excalidrawAPI.updateScene({
@@ -726,78 +760,22 @@ const ExcalidrawWrapper = () => {
     };
 
     const syncData = debounce(() => {
-      // Managed projects are isolated per tab and stored atomically in IDB.
-      // The legacy single-canvas slot must not replace a different open project.
-      if (projectManager.ready && !projectManager.suspended) {
+      // Share preferences and libraries across tabs, never another tab's drawing.
+      if (projectManager.disposed || ownerDocument.hidden || isTestEnv()) {
         return;
       }
-      if (isTestEnv()) {
-        return;
-      }
-      if (
-        !document.hidden &&
-        ((collabAPI && !collabAPI.isCollaborating()) || isCollabDisabled)
-      ) {
-        // don't sync if local state is newer or identical to browser state
-        if (isBrowserStorageStateNewer(STORAGE_KEYS.VERSION_DATA_STATE)) {
-          const localDataState = importFromLocalStorage();
-          const username = importUsernameFromLocalStorage();
-          setLangCode(getPreferredLanguage());
-          excalidrawAPI.updateScene({
-            ...localDataState,
-            // a text edit goes on through the sync: its editor takes the
-            // synced text, or closes if the text is gone
-            appState: localDataState.appState && {
-              ...localDataState.appState,
-              editingTextElement:
-                excalidrawAPI.getAppState().editingTextElement,
-            },
-            captureUpdate: CaptureUpdateAction.NEVER,
-          });
-          LibraryIndexedDBAdapter.load().then((data) => {
-            if (data) {
-              excalidrawAPI.updateLibrary({
-                libraryItems: data.libraryItems,
-              });
-            }
-          });
-          collabAPI?.setUsername(username || "");
+      setLangCode(getPreferredLanguage());
+      collabAPI?.setUsername(importUsernameFromLocalStorage() || "");
+      void LibraryIndexedDBAdapter.load().then((data) => {
+        if (data && !projectManager.disposed) {
+          excalidrawAPI.updateLibrary({ libraryItems: data.libraryItems });
         }
-
-        if (isBrowserStorageStateNewer(STORAGE_KEYS.VERSION_FILES)) {
-          const elements = excalidrawAPI.getSceneElementsIncludingDeleted();
-          const currFiles = excalidrawAPI.getFiles();
-          const fileIds =
-            elements?.reduce((acc, element) => {
-              if (
-                isInitializedImageElement(element) &&
-                // only load and update images that aren't already loaded
-                !currFiles[element.fileId]
-              ) {
-                return acc.concat(element.fileId);
-              }
-              return acc;
-            }, [] as FileId[]) || [];
-          if (fileIds.length) {
-            LocalData.fileStorage
-              .getFiles(fileIds)
-              .then(({ loadedFiles, erroredFiles }) => {
-                if (loadedFiles.length) {
-                  excalidrawAPI.addFiles(loadedFiles);
-                }
-                updateStaleImageStatuses({
-                  excalidrawAPI,
-                  erroredFiles,
-                  elements: excalidrawAPI.getSceneElementsIncludingDeleted(),
-                });
-              });
-          }
-        }
-      }
+      });
     }, SYNC_BROWSER_TABS_TIMEOUT);
 
-    const onUnload = () => {
+    const onPageHide = () => {
       LocalData.flushSave();
+      void flushPresentationConfig();
       if (projectManager.ready && !projectManager.suspended) {
         void projectManager.flush().catch(() => {});
       }
@@ -806,6 +784,7 @@ const ExcalidrawWrapper = () => {
     const visibilityChange = (event: FocusEvent | Event) => {
       if (event.type === EVENT.BLUR || document.hidden) {
         LocalData.flushSave();
+        void flushPresentationConfig();
         if (projectManager.ready && !projectManager.suspended) {
           void projectManager.flush().catch(() => {});
         }
@@ -819,14 +798,23 @@ const ExcalidrawWrapper = () => {
     };
 
     window.addEventListener(EVENT.HASHCHANGE, onHashChange, false);
-    window.addEventListener(EVENT.UNLOAD, onUnload, false);
+    ownerDocument.defaultView?.addEventListener(
+      EVENT.PAGE_HIDE,
+      onPageHide,
+      false,
+    );
     window.addEventListener(EVENT.BLUR, visibilityChange, false);
     document.addEventListener(EVENT.VISIBILITY_CHANGE, visibilityChange, false);
     window.addEventListener(EVENT.FOCUS, visibilityChange, false);
     return () => {
+      syncData.cancel();
       projectManager.dispose();
       window.removeEventListener(EVENT.HASHCHANGE, onHashChange, false);
-      window.removeEventListener(EVENT.UNLOAD, onUnload, false);
+      ownerDocument.defaultView?.removeEventListener(
+        EVENT.PAGE_HIDE,
+        onPageHide,
+        false,
+      );
       window.removeEventListener(EVENT.BLUR, visibilityChange, false);
       window.removeEventListener(EVENT.FOCUS, visibilityChange, false);
       document.removeEventListener(
@@ -877,6 +865,41 @@ const ExcalidrawWrapper = () => {
     files: BinaryFiles,
   ) => {
     const projectManager = appJotaiStore.get(projectManagerAtom);
+    const { canvasId } = appState;
+    // The manager installs complete local metadata atomically. Only room
+    // canvases use the upstream lazy activation lifecycle.
+    if (projectManager?.suspended && collabAPI?.isCollaborating() && canvasId) {
+      const changedCanvas = featureCanvas.current?.id !== canvasId;
+      if (
+        changedCanvas ||
+        (!featureCanvas.current?.hasElements && elements.length > 0)
+      ) {
+        featureCanvas.current = {
+          id: canvasId,
+          hasElements: elements.length > 0,
+        };
+        if (
+          changedCanvas &&
+          excalidrawAPI &&
+          appJotaiStore.get(presentationSessionAtom).active
+        ) {
+          exitPresentation(excalidrawAPI, appRoot.current?.ownerDocument);
+        }
+        setActiveDocumentId(canvasId);
+        void setCommentsScene(
+          canvasId,
+          appRoot.current?.ownerDocument,
+          false,
+          elements,
+        );
+        void activatePresentationCanvas(
+          canvasId,
+          getCanvasFrames(elements).map((frame) => frame.id),
+        );
+      }
+    } else {
+      featureCanvas.current = null;
+    }
     if (projectManager?.ready && !projectManager.suspended) {
       projectManager.observe();
     }
@@ -1136,6 +1159,7 @@ const ExcalidrawWrapper = () => {
             return false;
           }}
           onExport={onExport}
+          sceneFileData={commentSceneFileData}
           initialData={initialStatePromiseRef.current.promise}
           isCollaborating={isCollaborating}
           onPointerUpdate={collabAPI?.onPointerUpdate}
@@ -1144,6 +1168,7 @@ const ExcalidrawWrapper = () => {
               toggleTheme: true,
               export: {
                 onExportToBackend,
+                renderSaveFileOptions: () => <SceneFileCommentsOption />,
                 renderCustomUI: excalidrawAPI
                   ? (elements, appState, files) => {
                       return (
@@ -1271,6 +1296,7 @@ const ExcalidrawWrapper = () => {
           {excalidrawAPI && !isCollabDisabled && (
             <Collab
               excalidrawAPI={excalidrawAPI}
+              ownerWindow={appRoot.current?.ownerDocument.defaultView}
               onBeforeStartCollaboration={async () => {
                 await appJotaiStore
                   .get(projectManagerAtom)
@@ -1313,13 +1339,16 @@ const ExcalidrawWrapper = () => {
           <CommandPalette
             customCommandPaletteItems={[
               {
-                label: "Start presentation",
+                get label() {
+                  return t("presentation.startCommand");
+                },
                 category: DEFAULT_CATEGORIES.app,
                 icon: presentationIcon,
                 predicate: () => !!excalidrawAPI,
                 keywords: [
                   "presentation",
                   "slides",
+                  "start presentation",
                   "play",
                   "deck",
                   "frame",
@@ -1338,7 +1367,9 @@ const ExcalidrawWrapper = () => {
                 },
               },
               {
-                label: "New 16:9 slide frame",
+                get label() {
+                  return t("presentation.newSlideCommand");
+                },
                 category: DEFAULT_CATEGORIES.app,
                 icon: presentationIcon,
                 predicate: () => !!excalidrawAPI,
@@ -1347,6 +1378,7 @@ const ExcalidrawWrapper = () => {
                   "frame",
                   "presentation",
                   "16:9",
+                  "new 16:9 slide frame",
                   "新建幻灯片",
                 ],
                 perform: async () => {
@@ -1361,7 +1393,9 @@ const ExcalidrawWrapper = () => {
                 },
               },
               {
-                label: "Place comment pin",
+                get label() {
+                  return t("comments.pinCommand");
+                },
                 category: DEFAULT_CATEGORIES.app,
                 icon: messageCircleIcon,
                 predicate: () => !!excalidrawAPI,
@@ -1370,6 +1404,7 @@ const ExcalidrawWrapper = () => {
                   "review",
                   "pin",
                   "annotate",
+                  "place comment pin",
                   "批注",
                   "评论",
                 ],
@@ -1390,19 +1425,29 @@ const ExcalidrawWrapper = () => {
                 },
               },
               {
-                label: "Toggle comment pins",
+                get label() {
+                  return t("comments.togglePinsCommand");
+                },
                 category: DEFAULT_CATEGORIES.app,
                 icon: messageCircleIcon,
                 predicate: () => !!excalidrawAPI,
-                keywords: ["comment", "pins", "hide", "show", "批注", "图钉"],
+                keywords: [
+                  "toggle comment pins",
+                  "comment",
+                  "pins",
+                  "hide",
+                  "show",
+                  "批注",
+                  "图钉",
+                ],
                 perform: () => {
                   if (excalidrawAPI) {
                     const visible = !appJotaiStore.get(showCommentPinsAtom);
                     appJotaiStore.set(showCommentPinsAtom, visible);
                     excalidrawAPI.setToast({
                       message: visible
-                        ? "Comment pins shown"
-                        : "Comment pins hidden",
+                        ? t("comments.pinsShown")
+                        : t("comments.pinsHidden"),
                       duration: 2000,
                     });
                   }

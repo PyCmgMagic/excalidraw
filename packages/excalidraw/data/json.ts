@@ -49,11 +49,13 @@ export const serializeAsJSON = (
   appState: Partial<AppState>,
   files: BinaryFiles,
   type: "local" | "database",
+  customData?: ExportedDataState["customData"],
 ): string => {
   const data: ExportedDataState = {
     type: EXPORT_DATA_TYPES.excalidraw,
     version: VERSIONS.excalidraw,
     source: getExportSource(),
+    customData,
     elements,
     appState:
       type === "local"
@@ -73,13 +75,21 @@ export const saveAsJSON = async ({
   data,
   filename,
   fileHandle,
+  customData,
 }: {
   data: MaybePromise<JSONExportData>;
   filename: string;
   fileHandle: AppState["fileHandle"];
+  customData?: ExportedDataState["customData"];
 }) => {
   const blob = Promise.resolve(data).then(({ elements, appState, files }) => {
-    const serialized = serializeAsJSON(elements, appState, files, "local");
+    const serialized = serializeAsJSON(
+      elements,
+      appState,
+      files,
+      "local",
+      customData,
+    );
     return new Blob([serialized], {
       type: MIME_TYPES.excalidraw,
     });

@@ -148,6 +148,7 @@ describe("complete project packages", () => {
     } as AppState["fileHandle"];
     const bundle = createProjectBundle(input);
     expect(bundle.scene.appState).toEqual({
+      canvasId: input.documentId,
       viewBackgroundColor: "#ffffff",
       gridSize: 20,
       gridStep: 5,

@@ -1,4 +1,4 @@
-import { createStore, get, set } from "idb-keyval";
+import { createStore, get, set, update } from "idb-keyval";
 
 import {
   getActiveDocumentId,
@@ -9,7 +9,8 @@ import { createDefaultPresentationConfig } from "./slideUtils";
 
 import type { PresentationConfig } from "./types";
 
-const key = "presentation-config-v1";
+const legacyKey = "presentation-config-v1";
+const canvasKey = (canvasId: string) => `presentation-config-v2:${canvasId}`;
 let store: ReturnType<typeof createStore> | undefined;
 
 // This version of idb-keyval begins opening the database in createStore().
@@ -19,8 +20,8 @@ const getStore = () =>
 
 const getConfigKey = (documentId: string) =>
   documentId === LEGACY_DOCUMENT_ID
-    ? key
-    : `${key}:${encodeURIComponent(documentId)}`;
+    ? legacyKey
+    : `${legacyKey}:${encodeURIComponent(documentId)}`;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" &&
@@ -54,14 +55,63 @@ const isPresentationConfig = (value: unknown): value is PresentationConfig => {
   );
 };
 
+type LoadOptions = {
+  strict?: boolean;
+  frameIds?: readonly string[];
+  legacyCanvasId?: string;
+};
+
 export const loadPresentationConfig = async (
   documentId = getActiveDocumentId(),
-  { strict = false }: { strict?: boolean } = {},
+  optionsOrFrames: LoadOptions | readonly string[] = {},
 ): Promise<PresentationConfig> => {
+  const options: LoadOptions = Array.isArray(optionsOrFrames)
+    ? { frameIds: optionsOrFrames }
+    : (optionsOrFrames as LoadOptions);
+  const {
+    strict = false,
+    frameIds = [],
+    legacyCanvasId = documentId,
+  } = options;
   try {
-    const config = await get<unknown>(getConfigKey(documentId), getStore());
+    const db = getStore();
+    const config = await get<unknown>(getConfigKey(documentId), db);
     if (isPresentationConfig(config)) {
       return config;
+    }
+    // Keep pre-project canvas keys intact for older tabs and repeatable migration.
+    const canvasConfig = await get<unknown>(canvasKey(legacyCanvasId), db);
+    if (isPresentationConfig(canvasConfig)) {
+      return canvasConfig;
+    }
+    // Global metadata can belong to several drawings. Only explicitly supplied
+    // live frame IDs may opt into this fallback; new projects remain empty.
+    if (frameIds.length) {
+      const legacy = await get<unknown>(legacyKey, db);
+      if (isPresentationConfig(legacy)) {
+        const matches = new Set(
+          frameIds.filter((id) => Object.hasOwn(legacy.slidesById, id)),
+        );
+        if (matches.size) {
+          const migrated: PresentationConfig = {
+            ...legacy,
+            slideOrder: legacy.slideOrder.filter((id) => matches.has(id)),
+            slidesById: Object.fromEntries(
+              Array.from(matches, (id) => [id, legacy.slidesById[id]]),
+            ),
+          };
+          let recovered = migrated;
+          await update<PresentationConfig>(
+            getConfigKey(documentId),
+            (current) => {
+              recovered = isPresentationConfig(current) ? current : migrated;
+              return recovered;
+            },
+            db,
+          );
+          return recovered;
+        }
+      }
     }
   } catch (error) {
     store = undefined;

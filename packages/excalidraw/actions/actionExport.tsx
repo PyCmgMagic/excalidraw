@@ -286,6 +286,7 @@ export const actionSaveToActiveFile = register({
             data: exportedDataPromise,
             filename,
             fileHandle: previousFileHandle,
+            customData: app.props.sceneFileData?.getForSave(appState.canvasId),
           });
 
       return {
@@ -346,6 +347,7 @@ export const actionSaveFileToDisk = register({
         data: exportedDataPromise,
         filename: app.getName(),
         fileHandle: null,
+        customData: app.props.sceneFileData?.getForSave(appState.canvasId),
       });
 
       return {
@@ -406,12 +408,14 @@ export const actionLoadScene = register({
         elements: loadedElements,
         appState: loadedAppState,
         files,
+        customData,
       } = await loadFromJSON(appState, elements);
       if (
         (await app.props.onBeforeSceneLoad?.({
           elements: loadedElements,
           appState: loadedAppState,
           files,
+          ...(customData !== undefined && { customData }),
         })) === false
       ) {
         return false;
@@ -420,6 +424,7 @@ export const actionLoadScene = register({
         elements: loadedElements,
         appState: loadedAppState,
         files,
+        customData,
         loadFonts: true,
         captureUpdate: CaptureUpdateAction.IMMEDIATELY,
       };

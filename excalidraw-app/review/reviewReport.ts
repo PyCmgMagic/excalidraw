@@ -1,3 +1,5 @@
+import { getLanguage, t } from "@excalidraw/excalidraw/i18n";
+
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 
 import { getCanvasFrames } from "../presentation/slideUtils";
@@ -30,19 +32,27 @@ type ReportThread = { thread: CommentThread; reason: UnassignedReason | null };
 
 const formatTime = (timestamp: number) => {
   const date = new Date(timestamp);
-  return Number.isFinite(date.getTime()) ? date.toISOString() : "Unknown time";
+  return Number.isFinite(date.getTime())
+    ? date.toISOString()
+    : t("frameReview.unknownTime");
 };
 
 const renderThreads = (items: readonly ReportThread[]): string => {
   if (!items.length) {
-    return '<p class="empty">No comments.</p>';
+    return `<p class="empty">${escapeReviewHtml(t("comments.empty.all"))}</p>`;
   }
   return `<ol class="threads">${[...items]
     .sort((a, b) => a.thread.number - b.thread.number)
     .map(({ thread, reason }) => {
-      const status = thread.resolved ? "Resolved" : "Open";
-      return `<li><article aria-label="Comment #${thread.number}">
-        <h3>#${thread.number} <span class="status">${status}</span></h3>
+      const status = t(
+        thread.resolved ? "comments.filter.resolved" : "comments.filter.open",
+      );
+      return `<li><article aria-label="${escapeReviewHtml(
+        t("comments.numbered", { number: thread.number }),
+      )}">
+        <h3>#${thread.number} <span class="status">${escapeReviewHtml(
+        status,
+      )}</span></h3>
         ${
           reason
             ? `<p class="reason">${escapeReviewHtml(
@@ -67,14 +77,16 @@ const renderThreads = (items: readonly ReportThread[]): string => {
 
 const renderCounts = (items: readonly ReportThread[]): string => {
   const open = items.filter(({ thread }) => !thread.resolved).length;
-  return `${open} open · ${items.length - open} resolved`;
+  return escapeReviewHtml(
+    t("frameReview.counts", { open, resolved: items.length - open }),
+  );
 };
 
 export const buildReviewReportHtml = ({
   elements,
   threads,
   frameSvgs,
-  title = "Canvas review",
+  title = t("frameReview.reportTitle"),
   generatedAt = Date.now(),
 }: {
   elements: readonly ExcalidrawElement[];
@@ -92,7 +104,8 @@ export const buildReviewReportHtml = ({
   }
   const sections = getCanvasFrames(elements)
     .map((frame, index) => {
-      const heading = frame.name?.trim() || `Frame ${index + 1}`;
+      const heading =
+        frame.name?.trim() || t("frameReview.frame", { number: index + 1 });
       const items = grouped.get(frame.id) ?? [];
       const svg = frameSvgs.get(frame.id);
       // An SVG stays an image, never active markup in the report document.
@@ -109,7 +122,9 @@ export const buildReviewReportHtml = ({
     .join("");
   const unassigned = grouped.get(null) ?? [];
   return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8" />
+<html lang="${escapeReviewHtml(getLanguage().code)}" dir="${
+    getLanguage().rtl ? "rtl" : "ltr"
+  }"><head><meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" />
 <title>${escapeReviewHtml(title)}</title>
@@ -146,12 +161,16 @@ export const buildReviewReportHtml = ({
   }
 </style></head><body><main>
 <h1>${escapeReviewHtml(title)}</h1>
-<p><time>${escapeReviewHtml(formatTime(generatedAt))}</time> · ${
-    threads.length
-  } comments</p>
+<p><time>${escapeReviewHtml(
+    formatTime(generatedAt),
+  )}</time> · ${escapeReviewHtml(
+    t("frameReview.commentsCount", { count: threads.length }),
+  )}</p>
 ${sections}
-<section><h2>Unassigned</h2><p class="counts">${renderCounts(
+<section><h2>${escapeReviewHtml(
+    t("frameReview.unassigned"),
+  )}</h2><p class="counts">${renderCounts(unassigned)}</p>${renderThreads(
     unassigned,
-  )}</p>${renderThreads(unassigned)}</section>
+  )}</section>
 </main></body></html>`;
 };

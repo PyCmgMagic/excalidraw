@@ -103,6 +103,32 @@ describe("comment document lifecycle", () => {
     },
   );
 
+  it("does not resurrect detached hydration edits after an authoritative replacement of the same document", async () => {
+    const loading = deferred<CommentThread[]>();
+    vi.mocked(storage.loadCommentThreads).mockReturnValueOnce(loading.promise);
+    setActiveDocumentId("detached-a");
+    const oldHydration = hydrateComments();
+    createCommentFromDraft(
+      { anchorType: "canvas", sceneX: 10, sceneY: 20 },
+      "Stale pending edit",
+    );
+    setActiveDocumentId("detached-b");
+    await hydrateComments();
+    setActiveDocumentId("detached-a");
+    const replacement = makeThread("authoritative");
+    replaceCommentsForDocument([replacement]);
+    await flushComments();
+    loading.resolve([makeThread("stale-storage")]);
+    await oldHydration;
+
+    expect(appJotaiStore.get(commentThreadsAtom)).toEqual([replacement]);
+    expect(storage.saveCommentThreads).toHaveBeenCalledTimes(1);
+    expect(storage.saveCommentThreads).toHaveBeenLastCalledWith(
+      [replacement],
+      "detached-a",
+    );
+  });
+
   it("loads each new document and discards an earlier document response", async () => {
     const oldLoad = deferred<CommentThread[]>();
     const newLoad = deferred<CommentThread[]>();
@@ -142,6 +168,7 @@ describe("comment document lifecycle", () => {
     expect(storage.saveCommentThreads).toHaveBeenLastCalledWith(
       threads,
       "opening-document",
+      threads,
     );
   });
 

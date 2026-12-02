@@ -15,7 +15,7 @@
 
 ## 2. 模块与集成边界
 
-业务模块主要位于 `excalidraw-app`。本轮在 SDK 增加可选 `onBeforeSceneLoad` 回调，以便应用在原生 Open／场景替换拖放前保存和切换附加数据；核心绘图能力继续通过公开 API 使用，默认导入路径单独回归。
+业务模块主要位于 `excalidraw-app`。保留 fork 已有的 `AppState.canvasId`、原生文件可选 `customData` 扩展、双屏演讲与中英文界面。本轮在 SDK 增加可选 `onBeforeSceneLoad` 回调，以便应用在原生 Open／场景替换拖放／清空画布前保存和切换附加数据；核心绘图能力继续通过公开 API 使用，默认导入路径单独回归。
 
 | 模块 | 主要职责 |
 | --- | --- |
@@ -89,9 +89,9 @@ type ProjectBundle = {
 
 ### 3.3 原生文件兼容范围
 
-原生 `.excalidraw` 仍使用上游的图形、appState 和 files 序列化方式；本项目不把演示和批注塞入元素自定义字段。标准文件因此不携带本项目的演示顺序、备注和批注，应使用完整项目包保留这些数据。
+原生 `.excalidraw` 保留图形、appState 和 files，并通过 `appState.canvasId` 识别画布。fork 原有的 `sceneFileData` 扩展允许用户选择将批注写入顶层 `customData`；不向图形元素塞入审阅数据。演示顺序、隐藏页和备注使用完整项目包移交。
 
-应用接管原生绘图的场景替换时，会为其建立新的 `documentId`，演示配置和批注从空配置开始。本轮的兼容性验证范围为所采用上游基准的默认加载路径及钩子行为，具体以已覆盖的回归用例为准。
+应用使用 `documentId` 作为完整项目标识，同时将它写入 `appState.canvasId`。重新打开有标识的原生文件时，恢复对应的本地项目附加数据，并按线程与回复 ID 合并嵌入批注；没有对应本地记录则从空数据开始。旧文件沿用 fork 的文件名与内容派生标识。旧版按画布保存的 v2 存储及更早的全局记录保留迁移读取路径。具体兼容性以已覆盖的回归用例为准。
 
 ## 4. 本地持久化与项目切换
 
@@ -123,7 +123,7 @@ onBeforeSceneLoad?: (data: NativeSceneData) =>
   boolean | void | Promise<boolean | void>;
 ```
 
-钩子在原生绘图已解析、即将通过 Open 或文件拖放替换场景时执行，应用可以先保存本地元数据。
+钩子在原生绘图已解析、即将通过 Open 或文件拖放替换场景，以及清空画布前执行，应用可以先保存当前项目。托管应用的清空操作创建新项目，原画布从最近项目恢复；不提供此钩子的 SDK 使用者保持原有撤销行为。
 
 - 不提供钩子，或返回 `true／undefined`：继续默认加载。
 - 返回 `false`：取消默认替换，或表示宿主已经应用了目标场景。
@@ -155,20 +155,26 @@ Export Report 导出全部页面和线程，不受当前筛选影响。导出开
 
 ### 本轮验证
 
-**待主线程最终验证。** 在最终验证完成后填写真实命令、测试数量和结果，不以分模块结果或历史记录替代本轮集成结论。
+验证完成于 2026-12-03（Asia/Taipei），使用 Node.js 22.14.0、pnpm 11.28.12。合并 fork 新增的 18 个提交后运行全量回归，后续两处项目管理器兼容性修复分别补充回归；不重复累计同一测试。
 
 | 项目 | 验证范围／命令 | 结果 |
 | --- | --- | --- |
-| 定向测试 | `pnpm vitest run excalidraw-app/projects excalidraw-app/review excalidraw-app/comments excalidraw-app/presentation excalidraw-app/tests packages/excalidraw/tests/beforeSceneLoad.test.tsx` | 待主线程最终验证 |
-| 类型、代码与格式 | `pnpm test:typecheck`，改动文件 ESLint／Prettier | 待主线程最终验证 |
-| 生产构建 | `pnpm build` | 待主线程最终验证 |
-| 浏览器回归 | 桌面／窄屏、深浅色、键盘、项目移交、附件、页审阅与 HTML 下载 | 待主线程最终验证 |
+| 应用及核心包全量回归 | `pnpm test:app --run excalidraw-app packages --maxWorkers=4 --minWorkers=1` | 179 文件通过；3220 项通过、47 项跳过、1 项 todo，无失败 |
+| 收尾应用回归 | `pnpm test:app --run excalidraw-app --maxWorkers=4 --minWorkers=1` | 23 文件、243 项通过 |
+| SVG 原包重导入修复 | `pnpm test:app --run excalidraw-app/projects/projectManager.test.ts` | 33 项通过，覆盖 SDK 补全 viewBox 后重新导入，仍拒绝真正的同 ID 图片冲突 |
+| 类型、代码与格式 | 全仓 `tsc --noEmit`，38 个改动 TS/TSX 的 ESLint、46 文件 Prettier | 通过；收尾两个文件另行复查通过 |
+| 生产构建 | `pnpm build:app` | Vite 与 PWA 构建通过；最终主产物 `index-lQ4wpljS.js`，业务源码在构建期间无变化 |
+| 浏览器回归 | Chromium，桌面与 390×844 手机布局、深浅色、中文／英文、键盘、减少动态效果 | 通过；正常入口执行完整包导入下载、同 ID 导入备份、项目切换与刷新恢复、损坏包拒绝、页审阅与 HTML 下载 |
+
+使用独立浏览器 profile 打开实际下载的项目包，再导出后逐字段比较：`documentId`、名称、全部场景元素与图片、演示配置、批注和回复完全一致，仅导出时间更新。报告的两页 SVG 均能显示，孤立批注与回复完整保留，脚本样式的用户文本被转义显示。桌面及手机流程未出现控制台错误；观察到 localhost analytics、字体预加载及空画布视口提示。测试环境保留上游部分 React act／Firebase 配置提示，构建保留现有字体 URL、Radix 指令、较大分块和 Browserslist 提示；这些均未导致测试或构建失败。
 
 测试覆盖的设计重点包括：项目包往返和非法数据拒绝；文档 ID 隔离、旧 hydrate 失效、保存顺序及失败；Frame 重叠／孤立锚点归属；页筛选与状态筛选组合；演示退出后转审阅；报告转义及完整导出；SDK 默认导入行为。
 
 ### 历史记录
 
-前一阶段文档记录了 91 项演示、批注与应用定向测试，以及当时的类型检查、构建和 Chromium 自检结果。这是上一阶段记录，不是本轮全仓测试结果，也不表示新增项目管理路径已经完成最终浏览器验收。
+前一阶段文档记录了演示、批注定向测试及上游核心包回归，并提供了 [实机操作视频](./demo.mp4)。这些历史记录不代替本轮验证。本轮合并 fork 的双屏演讲、原生文件批注交接、中英文词条及 Windows 复现工作流后重新执行检查。
+
+双屏放映复用同一放映会话，由 React portal 向讲者窗口显示备注、下一页缩略图、计时与页码。英文词条位于 `packages/excalidraw/locales/en.json`，fork 的简体中文词条位于 `packages/excalidraw/locales/fork/zh-CN.json`；保留上游 Crowdin 文件独立同步。
 
 运行环境沿用 Node.js `>=22.13.0`，建议 Node 22.x；pnpm `>=11`，仓库声明 `11.28.12`。前一阶段 Windows／Node 24 的依赖安装排障记录用于解释 Node 22 建议，不作为所有环境均可复现的保证。
 

@@ -17,12 +17,17 @@ import {
   fullscreenIcon,
   gridIcon,
   laserPointerToolIcon,
+  presentationIcon,
   stickyNoteToolIcon,
 } from "@excalidraw/excalidraw/components/icons";
+
+import { useI18n } from "@excalidraw/excalidraw/i18n";
 
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { appJotaiStore, useAtomValue } from "../app-jotai";
+
+import { PresenterWindow, usePresenterWindow } from "./PresenterWindow";
 
 import {
   exitPresentation,
@@ -34,6 +39,7 @@ import {
 import {
   formatElapsedTime,
   getActiveSlides,
+  getSlideStepForKey,
   getTargetSlideByStep,
   resolveSlides,
 } from "./slideUtils";
@@ -49,6 +55,7 @@ const togglePanel = (panel: "showNotes" | "showOverview") =>
   }));
 
 const ElapsedTimer = ({ startedAt }: { startedAt: number | null }) => {
+  const { t } = useI18n();
   const ref = useRef<HTMLSpanElement>(null);
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
@@ -62,7 +69,7 @@ const ElapsedTimer = ({ startedAt }: { startedAt: number | null }) => {
     <span
       ref={ref}
       role="timer"
-      aria-label="Elapsed time"
+      aria-label={t("presentation.elapsed")}
       className="presentation-hud__timer"
     >
       {formatElapsedTime(startedAt === null ? 0 : now - startedAt)}
@@ -77,7 +84,10 @@ const PresentationHUD = ({
   api: ExcalidrawImperativeAPI;
   session: PresentationSession;
 }) => {
+  const { t, langCode } = useI18n();
   const root = useRef<HTMLDivElement>(null);
+  const { target: presenterTarget, open: showPresenterWindow } =
+    usePresenterWindow();
   const overview = useRef<HTMLDialogElement>(null);
   const notesId = useId();
   const overviewId = useId();
@@ -104,7 +114,9 @@ const PresentationHUD = ({
       }
       return snapshot;
     };
-  }, [api, config]);
+    // Resolve unnamed slide titles again when the editor language changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, config, langCode]);
   const slides = useSyncExternalStore(subscribe, readSlides);
   const slide = slides.find((item) => item.frame.id === session.currentFrameId);
   const number = (slide?.activeIndex ?? -1) + 1;
@@ -133,6 +145,20 @@ const PresentationHUD = ({
     [slides, goTo],
   );
 
+  const openPresenter = useCallback(() => {
+    const doc = root.current?.ownerDocument;
+    if (doc && showPresenterWindow(doc)) {
+      if (appJotaiStore.get(presentationSessionAtom).showNotes) {
+        togglePanel("showNotes");
+      }
+    } else {
+      api.setToast({
+        message: t("presentation.presenterBlocked"),
+        duration: 5000,
+      });
+    }
+  }, [api, showPresenterWindow, t]);
+
   // A collaborative edit can hide or delete the frame during playback.
   useEffect(() => {
     if (!slides.length) {
@@ -155,11 +181,11 @@ const PresentationHUD = ({
       }
     } catch {
       api.setToast({
-        message: "Fullscreen is unavailable in this window.",
+        message: t("presentation.fullscreenUnavailable"),
         duration: 3000,
       });
     }
-  }, [api]);
+  }, [api, t]);
 
   useEffect(() => {
     const node = root.current;
@@ -197,7 +223,7 @@ const PresentationHUD = ({
         previousFocus.focus({ preventScroll: true });
       }
     };
-  }, [api]);
+  }, [api, t]);
 
   useEffect(() => {
     const doc = root.current?.ownerDocument;
@@ -229,19 +255,11 @@ const PresentationHUD = ({
       ) {
         return;
       }
-      const movements: Record<string, number | "first" | "last"> = {
-        arrowright: 1,
-        " ": 1,
-        pagedown: 1,
-        arrowleft: -1,
-        pageup: -1,
-        home: "first",
-        end: "last",
-      };
-      if (Object.hasOwn(movements, key)) {
-        step(movements[key]);
+      const navigation = getSlideStepForKey(key);
+      if (navigation !== undefined) {
+        step(navigation);
       } else {
-        if (!["escape", "n", "g", "l", "f"].includes(key)) {
+        if (!["escape", "n", "g", "l", "f", "p"].includes(key)) {
           return;
         }
         if (!event.repeat) {
@@ -253,8 +271,15 @@ const PresentationHUD = ({
                 exitPresentation(api, doc);
               }
               break;
+            case "p":
+              openPresenter();
+              break;
             case "n":
-              togglePanel("showNotes");
+              if (presenterTarget) {
+                presenterTarget.win.focus();
+              } else {
+                togglePanel("showNotes");
+              }
               break;
             case "g":
               togglePanel("showOverview");
@@ -274,7 +299,7 @@ const PresentationHUD = ({
     // Capture before the editor handles the same shortcuts on its container.
     win.addEventListener("keydown", onKey, true);
     return () => win.removeEventListener("keydown", onKey, true);
-  }, [api, step, toggleFullscreen]);
+  }, [api, step, toggleFullscreen, openPresenter, presenterTarget]);
 
   useLayoutEffect(() => {
     const dialog = overview.current;
@@ -292,7 +317,7 @@ const PresentationHUD = ({
       ref={root}
       tabIndex={-1}
       role="region"
-      aria-label="Presentation"
+      aria-label={t("presentation.title")}
       onPointerDownCapture={(event) => {
         event.currentTarget.dataset.input = "pointer";
       }}
@@ -308,19 +333,15 @@ const PresentationHUD = ({
           className="presentation-notes"
           data-open={session.showNotes}
           inert={!session.showNotes}
-          aria-label="Speaker notes"
+          aria-label={t("presentation.notes")}
         >
           <strong>{slide?.title}</strong>
-          <p>
-            {slide?.notes.trim()
-              ? slide.notes
-              : "No speaker notes for this slide"}
-          </p>
+          <p>{slide?.notes.trim() ? slide.notes : t("presentation.noNotes")}</p>
         </section>
         <div
           className="presentation-hud"
           role="group"
-          aria-label="Presentation controls"
+          aria-label={t("presentation.controls")}
         >
           <div className="presentation-hud__navigation">
             <button
@@ -328,8 +349,11 @@ const PresentationHUD = ({
               className="presentation-hud__previous"
               disabled={number <= 1}
               onClick={() => step(-1)}
-              aria-label="Previous slide"
-              title="Previous slide (←)"
+              aria-label={t("presentation.previous")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.previous"),
+                shortcut: "←",
+              })}
             >
               {chevronRight}
             </button>
@@ -339,7 +363,10 @@ const PresentationHUD = ({
               aria-atomic="true"
             >
               <span>
-                Slide {number} / {slides.length}
+                {t("presentation.progress", {
+                  current: number,
+                  total: slides.length,
+                })}
               </span>
               <strong title={slide?.title}>{slide?.title}</strong>
             </div>
@@ -347,8 +374,11 @@ const PresentationHUD = ({
               type="button"
               disabled={number >= slides.length}
               onClick={() => step(1)}
-              aria-label="Next slide"
-              title="Next slide (→)"
+              aria-label={t("presentation.next")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.next"),
+                shortcut: "→",
+              })}
             >
               {chevronRight}
             </button>
@@ -357,8 +387,25 @@ const PresentationHUD = ({
           <div className="presentation-hud__tools">
             <button
               type="button"
-              aria-label="Laser pointer"
-              title="Laser pointer (L)"
+              aria-label={t("presentation.presenterView")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.presenterView"),
+                shortcut: "P",
+              })}
+              aria-keyshortcuts="P"
+              aria-pressed={!!presenterTarget}
+              onClick={openPresenter}
+            >
+              {presentationIcon}
+              <kbd aria-hidden="true">P</kbd>
+            </button>
+            <button
+              type="button"
+              aria-label={t("presentation.laser")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.laser"),
+                shortcut: "L",
+              })}
               aria-pressed={session.laserActive}
               onClick={() => togglePresentationLaser(api)}
             >
@@ -366,8 +413,12 @@ const PresentationHUD = ({
             </button>
             <button
               type="button"
-              aria-label="Speaker notes"
-              title="Speaker notes (N)"
+              aria-label={t("presentation.notes")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.notes"),
+                shortcut: "N",
+              })}
+              disabled={!!presenterTarget}
               aria-expanded={session.showNotes}
               aria-controls={notesId}
               onClick={() => togglePanel("showNotes")}
@@ -376,8 +427,11 @@ const PresentationHUD = ({
             </button>
             <button
               type="button"
-              aria-label="Slide overview"
-              title="Slide overview (G)"
+              aria-label={t("presentation.overview")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.overview"),
+                shortcut: "G",
+              })}
               aria-haspopup="dialog"
               aria-expanded={session.showOverview}
               aria-controls={overviewId}
@@ -387,8 +441,11 @@ const PresentationHUD = ({
             </button>
             <button
               type="button"
-              aria-label="Fullscreen"
-              title="Fullscreen (F)"
+              aria-label={t("presentation.fullscreen")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.fullscreen"),
+                shortcut: "F",
+              })}
               aria-pressed={fullscreen}
               onClick={toggleFullscreen}
             >
@@ -397,12 +454,15 @@ const PresentationHUD = ({
             <button
               type="button"
               className="presentation-hud__exit"
-              aria-label="Exit presentation"
-              title="Exit presentation (Esc)"
+              aria-label={t("presentation.exitPresentation")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.exitPresentation"),
+                shortcut: "Esc",
+              })}
               onClick={() => exitPresentation(api, root.current?.ownerDocument)}
             >
               {CloseIcon}
-              <span>Exit</span>
+              <span>{t("presentation.exit")}</span>
             </button>
           </div>
           <div className="presentation-hud__progress" aria-hidden="true">
@@ -414,11 +474,23 @@ const PresentationHUD = ({
           </div>
         </div>
       </div>
+      {presenterTarget && slide && (
+        <PresenterWindow
+          target={presenterTarget}
+          api={api}
+          nextSlide={slides[number]}
+          slide={slide}
+          total={slides.length}
+          timer={<ElapsedTimer startedAt={session.startedAt} />}
+          onStep={step}
+          onEnd={() => exitPresentation(api, root.current?.ownerDocument)}
+        />
+      )}
       <dialog
         ref={overview}
         id={overviewId}
         className="presentation-overview"
-        aria-label="Slide overview"
+        aria-label={t("presentation.overview")}
         onCancel={(event) => {
           event.preventDefault();
           togglePanel("showOverview");
@@ -438,11 +510,14 @@ const PresentationHUD = ({
         }}
       >
         <header>
-          <h2>Slide overview</h2>
+          <h2>{t("presentation.overview")}</h2>
           <button
             type="button"
-            aria-label="Close overview"
-            title="Close overview (Esc)"
+            aria-label={t("presentation.closeOverview")}
+            title={t("presentation.shortcut", {
+              action: t("presentation.closeOverview"),
+              shortcut: "Esc",
+            })}
             onClick={() => togglePanel("showOverview")}
           >
             {CloseIcon}

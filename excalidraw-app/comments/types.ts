@@ -37,6 +37,7 @@ export type ResolvedCommentPosition = {
 export type CommentsExportBundle = {
   type: "excalidraw-comments";
   version: 1;
+  sceneKey?: string;
   exportedAt: number;
   threads: CommentThread[];
 };

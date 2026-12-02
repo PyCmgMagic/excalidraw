@@ -1,4 +1,5 @@
 import { newFrameElement } from "@excalidraw/element";
+import { defaultLang, setLanguage } from "@excalidraw/excalidraw/i18n";
 
 import { createCanvasCommentThread } from "../comments/commentUtils";
 
@@ -118,5 +119,28 @@ describe("standalone review report", () => {
 
   it("escapes both quote styles and markup characters", () => {
     expect(escapeReviewHtml("&<>\"'")).toBe("&amp;&lt;&gt;&quot;&#39;");
+  });
+
+  it("exports report labels and unassigned reasons in the active language", async () => {
+    try {
+      await setLanguage({ code: "zh-CN", label: "简体中文" });
+      const doc = new DOMParser().parseFromString(
+        buildReviewReportHtml({
+          elements: [frame],
+          threads: [comment("outside", -20)],
+          frameSvgs: new Map(),
+        }),
+        "text/html",
+      );
+      expect(doc.documentElement.lang).toBe("zh-CN");
+      expect(doc.title).toBe("画布审阅");
+      expect(doc.querySelector("section:last-child h2")?.textContent).toBe(
+        "未归页",
+      );
+      expect(doc.body.textContent).toContain("1 条待处理 · 0 条已解决");
+      expect(doc.body.textContent).toContain("批注位于所有画框之外");
+    } finally {
+      await setLanguage(defaultLang);
+    }
   });
 });

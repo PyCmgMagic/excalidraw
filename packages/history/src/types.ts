@@ -18,6 +18,7 @@ export type HistoryAppState = Pick<
   | "selectedLinearElement"
   | "croppingElementId"
 > & {
+  canvasId?: string | null;
   name: string | null;
   /** the id of the locked element or group hit on pointer down, if any */
   activeLockedId: string | null;
@@ -29,6 +30,7 @@ export type ObservedAppState = ObservedStandaloneAppState &
   ObservedElementsAppState;
 
 export type ObservedStandaloneAppState = {
+  canvasId?: string | null;
   name: HistoryAppState["name"];
   viewBackgroundColor: HistoryAppState["viewBackgroundColor"];
 };

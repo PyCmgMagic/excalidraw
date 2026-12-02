@@ -380,6 +380,7 @@ export const getObservedAppState = (
   appState: HistoryAppState | ObservedAppState,
 ): ObservedAppState => {
   const observedAppState = {
+    canvasId: appState.canvasId ?? null,
     name: appState.name,
     editingGroupId: appState.editingGroupId,
     viewBackgroundColor: appState.viewBackgroundColor,
@@ -409,6 +410,7 @@ const hiddenObservedAppStateProp = "__observedAppState";
 
 const getDefaultObservedAppState = (): ObservedAppState => {
   return {
+    canvasId: null,
     name: null,
     editingGroupId: null,
     viewBackgroundColor: COLOR_PALETTE.white,

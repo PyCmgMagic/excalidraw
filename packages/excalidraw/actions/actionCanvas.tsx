@@ -6,6 +6,7 @@ import {
   ZOOM_STEP,
   CODES,
   KEYS,
+  randomId,
 } from "@excalidraw/common";
 
 import { getNonDeletedElements } from "@excalidraw/element";
@@ -43,6 +44,7 @@ import { getShortcutKey } from "../shortcut";
 import { register } from "./register";
 
 import type { AppState } from "../types";
+import type { ActionResult } from "./types";
 
 export const actionChangeViewBackgroundColor = register<Partial<AppState>>({
   name: "changeViewBackgroundColor",
@@ -94,14 +96,13 @@ export const actionClearCanvas = register({
     );
   },
   perform: (elements, appState, _, app) => {
-    app.imageCache.clear();
-    return {
+    const result: Exclude<ActionResult, false> = {
       elements: elements.map((element) =>
         newElementWith(element, { isDeleted: true }),
       ),
       appState: {
         ...getDefaultAppState(),
-        files: {},
+        canvasId: appState.canvasId ? randomId() : null,
         theme: appState.theme,
         penMode: appState.penMode,
         penDetected: appState.penDetected,
@@ -123,6 +124,35 @@ export const actionClearCanvas = register({
       },
       captureUpdate: CaptureUpdateAction.IMMEDIATELY,
     };
+    const applyClear = () => {
+      app.imageCache.clear();
+      return result;
+    };
+    if (app.props.onBeforeSceneLoad) {
+      return Promise.resolve()
+        .then(() =>
+          app.props.onBeforeSceneLoad!({
+            elements: [],
+            appState: result.appState,
+            files: {},
+          }),
+        )
+        .then(
+          (proceed): ActionResult => (proceed === false ? false : applyClear()),
+        )
+        .catch(
+          (error): ActionResult => ({
+            appState: {
+              errorMessage:
+                error instanceof Error
+                  ? error.message
+                  : "Could not clear the current drawing.",
+            },
+            captureUpdate: CaptureUpdateAction.NEVER,
+          }),
+        );
+    }
+    return applyClear();
   },
 });
 

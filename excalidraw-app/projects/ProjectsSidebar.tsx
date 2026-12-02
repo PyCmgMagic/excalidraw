@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useI18n } from "@excalidraw/excalidraw/i18n";
 
 import { useAtomValue } from "../app-jotai";
 import { isCollaboratingAtom } from "../collab/Collab";
@@ -16,6 +17,7 @@ import {
 import "./ProjectsSidebar.scss";
 
 export const ProjectsSidebar = () => {
+  const { t } = useI18n();
   const manager = useAtomValue(projectManagerAtom);
   const ready = useAtomValue(projectReadyAtom);
   const busy = useAtomValue(projectBusyAtom);
@@ -45,7 +47,7 @@ export const ProjectsSidebar = () => {
         message:
           error instanceof Error
             ? error.message
-            : "Could not open the project.",
+            : t("localProjects.openFailed"),
         duration: 6000,
         closable: true,
       });
@@ -55,15 +57,15 @@ export const ProjectsSidebar = () => {
   return (
     <section
       className="projects-sidebar"
-      aria-label="Projects"
+      aria-label={t("localProjects.title")}
       aria-busy={busy}
     >
       <label className="projects-sidebar__name">
-        Project name
+        {t("localProjects.name")}
         <input
-          aria-label="Project name"
+          aria-label={t("localProjects.name")}
           value={name}
-          placeholder="Untitled project"
+          placeholder={t("localProjects.untitled")}
           maxLength={200}
           disabled={unavailable}
           onChange={(event) =>
@@ -73,16 +75,16 @@ export const ProjectsSidebar = () => {
       </label>
       <p role="status" className="projects-sidebar__status">
         {collaborating
-          ? "Leave collaboration to open or save projects."
+          ? t("localProjects.leaveCollaboration")
           : !ready
-          ? "Loading project…"
+          ? t("localProjects.loading")
           : busy
-          ? "Opening project…"
+          ? t("localProjects.opening")
           : saveState === "saving"
-          ? "Saving locally…"
+          ? t("localProjects.saving")
           : saveState === "error"
-          ? "Not saved locally"
-          : "Saved locally"}
+          ? t("localProjects.notSaved")
+          : t("localProjects.saved")}
       </p>
       {error && (
         <div className="projects-sidebar__error" role="alert">
@@ -92,7 +94,7 @@ export const ProjectsSidebar = () => {
             disabled={unavailable}
             onClick={() => void run(() => manager?.flush())}
           >
-            Retry save
+            {t("localProjects.retrySave")}
           </button>
         </div>
       )}
@@ -102,21 +104,21 @@ export const ProjectsSidebar = () => {
           disabled={unavailable}
           onClick={() => void run(() => manager?.createNew())}
         >
-          New project
+          {t("localProjects.new")}
         </button>
         <button
           type="button"
           disabled={unavailable}
           onClick={() => inputRef.current?.click()}
         >
-          Open project
+          {t("localProjects.open")}
         </button>
         <button
           type="button"
           disabled={unavailable}
           onClick={() => void run(() => manager?.download())}
         >
-          Download project
+          {t("localProjects.download")}
         </button>
       </div>
       <input
@@ -124,7 +126,7 @@ export const ProjectsSidebar = () => {
         className="projects-sidebar__file"
         type="file"
         accept=".json,.excalidraw-project"
-        aria-label="Open project file"
+        aria-label={t("localProjects.openFile")}
         tabIndex={-1}
         onChange={(event) => {
           const file = event.target.files?.[0];
@@ -132,15 +134,18 @@ export const ProjectsSidebar = () => {
           if (file && manager) {
             void run(async () => {
               if (file.size > MAX_PROJECT_BUNDLE_BYTES) {
-                throw new Error("Project files must be smaller than 50 MB.");
+                throw new Error(t("localProjects.tooLarge"));
               }
               await manager.openFile(await file.text());
             });
           }
         }}
       />
-      <h3>Recent projects</h3>
-      <ul className="projects-sidebar__list" aria-label="Recent projects">
+      <h3>{t("localProjects.recent")}</h3>
+      <ul
+        className="projects-sidebar__list"
+        aria-label={t("localProjects.recent")}
+      >
         {recent.map((project) => (
           <li key={project.documentId}>
             <button

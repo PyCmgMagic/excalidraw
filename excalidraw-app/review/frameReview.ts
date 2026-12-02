@@ -1,4 +1,5 @@
 import { isFrameLikeElement } from "@excalidraw/element";
+import { t } from "@excalidraw/excalidraw/i18n";
 
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 
@@ -87,13 +88,13 @@ export const getThreadFrameId = (
 export const getUnassignedReasonLabel = (reason: UnassignedReason): string => {
   switch (reason) {
     case "missing-element":
-      return "Element removed";
+      return t("frameReview.missingElement");
     case "missing-frame":
-      return "Frame removed";
+      return t("frameReview.missingFrame");
     case "overlapping-frames":
-      return "Pin overlaps multiple frames";
+      return t("frameReview.overlappingFrames");
     case "outside-frames":
-      return "Outside all frames";
+      return t("frameReview.outsideFrames");
   }
 };
 

@@ -3092,6 +3092,15 @@ class App extends React.Component<AppProps, AppState> {
     }
 
     this.store.scheduleAction(actionResult.captureUpdate);
+    if (
+      actionResult.customData !== undefined &&
+      actionResult.appState?.canvasId
+    ) {
+      this.props.sceneFileData?.onOpen(
+        actionResult.appState.canvasId,
+        actionResult.customData,
+      );
+    }
 
     let didUpdate = false;
 
@@ -3188,10 +3197,6 @@ class App extends React.Component<AppProps, AppState> {
       isBindingEnabled: this.state.bindingPreference === "enabled",
     });
   });
-
-  private onUnload = () => {
-    this.onBlur();
-  };
 
   private disableEvent: EventListener = (event) => {
     event.preventDefault();
@@ -3662,6 +3667,7 @@ class App extends React.Component<AppProps, AppState> {
       elements: restoredElements,
       appState: restoredAppState,
       files: initialData?.files,
+      customData: initialData?.customData,
       captureUpdate: CaptureUpdateAction.NEVER,
     });
 
@@ -4178,7 +4184,7 @@ class App extends React.Component<AppProps, AppState> {
         passive: false,
       }),
       addEventListener(this.ownerWindow, EVENT.RESIZE, this.onResize, false),
-      addEventListener(this.ownerWindow, EVENT.UNLOAD, this.onUnload, false),
+      addEventListener(this.ownerWindow, EVENT.PAGE_HIDE, this.onBlur, false),
       addEventListener(this.ownerWindow, EVENT.BLUR, this.onBlur, false),
       addEventListener(
         this.excalidrawContainerRef.current,

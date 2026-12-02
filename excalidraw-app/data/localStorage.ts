@@ -3,10 +3,27 @@ import {
   getDefaultAppState,
 } from "@excalidraw/excalidraw/appState";
 
+import { nanoid } from "nanoid";
+
 import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { AppState } from "@excalidraw/excalidraw/types";
 
 import { STORAGE_KEYS } from "../app_constants";
+
+/** The original browser draft predates document IDs. Remember which canvas owns its unbound pins. */
+export const getInitialDraftId = (win: Window | null | undefined) => {
+  const newId = nanoid();
+  try {
+    const existing = win?.localStorage.getItem(STORAGE_KEYS.LOCAL_DRAFT_ID);
+    if (existing) {
+      return existing;
+    }
+    win?.localStorage.setItem(STORAGE_KEYS.LOCAL_DRAFT_ID, newId);
+  } catch {
+    // The in-memory ID still identifies this draft for the session.
+  }
+  return newId;
+};
 
 export const saveUsernameToLocalStorage = (username: string) => {
   try {

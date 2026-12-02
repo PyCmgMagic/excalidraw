@@ -4,6 +4,7 @@ import { expect } from "vitest";
 import { MIME_TYPES } from "@excalidraw/common";
 
 import { actionLoadScene } from "../actions/actionExport";
+import { actionClearCanvas } from "../actions/actionCanvas";
 import * as filesystem from "../data/filesystem";
 import { serializeAsJSON } from "../data/json";
 import { Excalidraw } from "../index";
@@ -29,7 +30,7 @@ const setup = async (
   );
 };
 
-const sceneFile = () =>
+const sceneFile = (customData?: Record<string, unknown>) =>
   new h.app.ownerWindow.File(
     [
       serializeAsJSON(
@@ -37,14 +38,15 @@ const sceneFile = () =>
         { ...h.state, viewBackgroundColor: "#ff0000" },
         {},
         "local",
+        customData,
       ),
     ],
     "other.excalidraw",
     { type: MIME_TYPES.json },
   );
 
-const openDrawing = async () => {
-  vi.spyOn(filesystem, "fileOpen").mockResolvedValue(sceneFile());
+const openDrawing = async (customData?: Record<string, unknown>) => {
+  vi.spyOn(filesystem, "fileOpen").mockResolvedValue(sceneFile(customData));
   await act(async () => {
     const result = await actionLoadScene.perform(
       h.app.scene.getElementsIncludingDeleted(),
@@ -78,6 +80,16 @@ const dropFile = (file: File, shiftKey = false) => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("before native Open replaces the scene", () => {
+  it("offers embedded host extensions before the host takes over loading", async () => {
+    const hook = vi.fn(async () => false);
+    await setup(hook);
+    const customData = {
+      review: { threads: [{ id: "thread", text: "Keep <notes>" }] },
+    };
+    await openDrawing(customData);
+    expect(hook).toHaveBeenCalledWith(expect.objectContaining({ customData }));
+    expect(h.elements[0].id).toBe("current");
+  });
   it("preserves default loading when no hook is provided", async () => {
     await setup();
     await openDrawing();
@@ -140,6 +152,48 @@ describe("before native Open replaces the scene", () => {
     expect(h.elements).toEqual(original);
     expect(h.state.viewBackgroundColor).toBe("#ffffff");
     expect(h.state.errorMessage).toBe("Unable to save current project");
+  });
+});
+
+describe("before Clear replaces the scene", () => {
+  const clear = async () => {
+    await act(async () => {
+      h.app.syncActionResult(
+        await actionClearCanvas.perform(
+          h.app.scene.getElementsIncludingDeleted(),
+          h.state,
+          undefined,
+          h.app,
+        ),
+      );
+    });
+  };
+
+  it("preserves the SDK's undoable clear without a hook", async () => {
+    await setup();
+    await clear();
+    expect(h.elements[0].isDeleted).toBe(true);
+    expect(API.getUndoStack()).toHaveLength(1);
+  });
+
+  it("lets the host save the current drawing and replace Clear atomically", async () => {
+    const hook = vi.fn(async () => false);
+    await setup(hook);
+    await clear();
+    expect(hook).toHaveBeenCalledWith(
+      expect.objectContaining({ elements: [], files: {} }),
+    );
+    expect(h.elements[0].isDeleted).toBe(false);
+    expect(API.getUndoStack()).toHaveLength(0);
+  });
+
+  it("keeps current data after a failed pre-clear save", async () => {
+    await setup(async () => {
+      throw new Error("Storage full");
+    });
+    await clear();
+    expect(h.elements[0].isDeleted).toBe(false);
+    expect(h.state.errorMessage).toBe("Storage full");
   });
 });
 
