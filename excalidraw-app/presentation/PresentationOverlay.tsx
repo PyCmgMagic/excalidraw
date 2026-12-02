@@ -1,0 +1,484 @@
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+
+import { hashElementsVersion } from "@excalidraw/element";
+import { useExcalidrawAPI } from "@excalidraw/excalidraw";
+import {
+  chevronRight,
+  CloseIcon,
+  fullscreenIcon,
+  gridIcon,
+  laserPointerToolIcon,
+  stickyNoteToolIcon,
+} from "@excalidraw/excalidraw/components/icons";
+
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+
+import { appJotaiStore, useAtomValue } from "../app-jotai";
+
+import {
+  exitPresentation,
+  navigatePresentationSlide,
+  presentationConfigAtom,
+  presentationSessionAtom,
+  togglePresentationLaser,
+} from "./presentationState";
+import {
+  formatElapsedTime,
+  getActiveSlides,
+  getTargetSlideByStep,
+  resolveSlides,
+} from "./slideUtils";
+
+import "./PresentationOverlay.scss";
+
+import type { PresentationSession } from "./types";
+
+const togglePanel = (panel: "showNotes" | "showOverview") =>
+  appJotaiStore.set(presentationSessionAtom, (session) => ({
+    ...session,
+    [panel]: !session[panel],
+  }));
+
+const ElapsedTimer = ({ startedAt }: { startedAt: number | null }) => {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const win = ref.current?.ownerDocument.defaultView;
+    if (win) {
+      const timer = win.setInterval(() => setNow(Date.now()), 1000);
+      return () => win.clearInterval(timer);
+    }
+  }, []);
+  return (
+    <span
+      ref={ref}
+      role="timer"
+      aria-label="Elapsed time"
+      className="presentation-hud__timer"
+    >
+      {formatElapsedTime(startedAt === null ? 0 : now - startedAt)}
+    </span>
+  );
+};
+
+const PresentationHUD = ({
+  api,
+  session,
+}: {
+  api: ExcalidrawImperativeAPI;
+  session: PresentationSession;
+}) => {
+  const root = useRef<HTMLDivElement>(null);
+  const overview = useRef<HTMLDialogElement>(null);
+  const notesId = useId();
+  const overviewId = useId();
+  const [fullscreen, setFullscreen] = useState(false);
+  const config = useAtomValue(presentationConfigAtom, { store: appJotaiStore });
+  const subscribe = useCallback(
+    (notify: () => void) => api.onChange(notify),
+    [api],
+  );
+  const readSlides = useMemo(() => {
+    const resolve = (elements: ReturnType<typeof api.getSceneElements>) =>
+      getActiveSlides(resolveSlides(config, elements));
+    let elements = api.getSceneElements();
+    let version = hashElementsVersion(elements);
+    let snapshot = resolve(elements);
+    return () => {
+      const next = api.getSceneElements();
+      // The editor also mutates elements in place, including frame names.
+      const nextVersion = hashElementsVersion(next);
+      if (next !== elements || nextVersion !== version) {
+        elements = next;
+        version = nextVersion;
+        snapshot = resolve(next);
+      }
+      return snapshot;
+    };
+  }, [api, config]);
+  const slides = useSyncExternalStore(subscribe, readSlides);
+  const slide = slides.find((item) => item.frame.id === session.currentFrameId);
+  const number = (slide?.activeIndex ?? -1) + 1;
+
+  const goTo = useCallback(
+    (frameId: string) => {
+      const win = root.current?.ownerDocument.defaultView;
+      const reduceMotion = win?.matchMedia?.(
+        "(prefers-reduced-motion: reduce)",
+      ).matches;
+      navigatePresentationSlide(api, frameId, !reduceMotion);
+    },
+    [api],
+  );
+
+  const step = useCallback(
+    (by: number | "first" | "last") => {
+      const currentId = appJotaiStore.get(
+        presentationSessionAtom,
+      ).currentFrameId;
+      const next = getTargetSlideByStep(slides, currentId, by);
+      if (next && currentId !== next.frame.id) {
+        goTo(next.frame.id);
+      }
+    },
+    [slides, goTo],
+  );
+
+  // A collaborative edit can hide or delete the frame during playback.
+  useEffect(() => {
+    if (!slides.length) {
+      exitPresentation(api, root.current?.ownerDocument);
+    } else if (!slide) {
+      goTo(slides[0].frame.id);
+    }
+  }, [api, goTo, slide, slides]);
+
+  const toggleFullscreen = useCallback(async () => {
+    const doc = root.current?.ownerDocument;
+    if (!doc) {
+      return;
+    }
+    try {
+      if (doc.fullscreenElement) {
+        await doc.exitFullscreen();
+      } else {
+        await doc.documentElement.requestFullscreen();
+      }
+    } catch {
+      api.setToast({
+        message: "Fullscreen is unavailable in this window.",
+        duration: 3000,
+      });
+    }
+  }, [api]);
+
+  useEffect(() => {
+    const node = root.current;
+    const doc = node?.ownerDocument;
+    const win = doc?.defaultView;
+    if (!node || !doc || !win) {
+      return;
+    }
+    const previousFocus = doc.activeElement;
+    node.focus({ preventScroll: true });
+    const updateFullscreen = () => setFullscreen(!!doc.fullscreenElement);
+    updateFullscreen();
+    doc.addEventListener("fullscreenchange", updateFullscreen);
+    let timeout: number;
+    const onResize = () => {
+      win.clearTimeout(timeout);
+      timeout = win.setTimeout(() => {
+        const { currentFrameId, active } = appJotaiStore.get(
+          presentationSessionAtom,
+        );
+        if (active && currentFrameId) {
+          navigatePresentationSlide(api, currentFrameId, false);
+        }
+      }, 120);
+    };
+    win.addEventListener("resize", onResize);
+    return () => {
+      win.clearTimeout(timeout);
+      win.removeEventListener("resize", onResize);
+      doc.removeEventListener("fullscreenchange", updateFullscreen);
+      if (
+        previousFocus instanceof win.HTMLElement &&
+        previousFocus.isConnected
+      ) {
+        previousFocus.focus({ preventScroll: true });
+      }
+    };
+  }, [api]);
+
+  useEffect(() => {
+    const doc = root.current?.ownerDocument;
+    const win = doc?.defaultView;
+    if (!win) {
+      return;
+    }
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target;
+      if (
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.isComposing ||
+        (target instanceof win.HTMLElement &&
+          (target.isContentEditable ||
+            target.closest("input, textarea, select")))
+      ) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (root.current) {
+        root.current.dataset.input = "keyboard";
+      }
+      if (
+        key === " " &&
+        target instanceof win.Element &&
+        target.closest("button")
+      ) {
+        return;
+      }
+      const movements: Record<string, number | "first" | "last"> = {
+        arrowright: 1,
+        " ": 1,
+        pagedown: 1,
+        arrowleft: -1,
+        pageup: -1,
+        home: "first",
+        end: "last",
+      };
+      if (Object.hasOwn(movements, key)) {
+        step(movements[key]);
+      } else {
+        if (!["escape", "n", "g", "l", "f"].includes(key)) {
+          return;
+        }
+        if (!event.repeat) {
+          switch (key) {
+            case "escape":
+              if (appJotaiStore.get(presentationSessionAtom).showOverview) {
+                togglePanel("showOverview");
+              } else {
+                exitPresentation(api, doc);
+              }
+              break;
+            case "n":
+              togglePanel("showNotes");
+              break;
+            case "g":
+              togglePanel("showOverview");
+              break;
+            case "l":
+              togglePresentationLaser(api);
+              break;
+            case "f":
+              void toggleFullscreen();
+              break;
+          }
+        }
+      }
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    // Capture before the editor handles the same shortcuts on its container.
+    win.addEventListener("keydown", onKey, true);
+    return () => win.removeEventListener("keydown", onKey, true);
+  }, [api, step, toggleFullscreen]);
+
+  useLayoutEffect(() => {
+    const dialog = overview.current;
+    if (session.showOverview && dialog && !dialog.open) {
+      dialog.showModal();
+      dialog.querySelector<HTMLButtonElement>('[aria-current="step"]')?.focus();
+    } else if (!session.showOverview && dialog?.open) {
+      dialog.close();
+    }
+  }, [session.showOverview]);
+
+  return (
+    <div
+      className="presentation-overlay"
+      ref={root}
+      tabIndex={-1}
+      role="region"
+      aria-label="Presentation"
+      onPointerDownCapture={(event) => {
+        event.currentTarget.dataset.input = "pointer";
+      }}
+      onKeyDown={(event) => {
+        if (event.key === " " || event.key === "Enter") {
+          event.stopPropagation();
+        }
+      }}
+    >
+      <div className="presentation-dock">
+        <section
+          id={notesId}
+          className="presentation-notes"
+          data-open={session.showNotes}
+          inert={!session.showNotes}
+          aria-label="Speaker notes"
+        >
+          <strong>{slide?.title}</strong>
+          <p>
+            {slide?.notes.trim()
+              ? slide.notes
+              : "No speaker notes for this slide"}
+          </p>
+        </section>
+        <div
+          className="presentation-hud"
+          role="group"
+          aria-label="Presentation controls"
+        >
+          <div className="presentation-hud__navigation">
+            <button
+              type="button"
+              className="presentation-hud__previous"
+              disabled={number <= 1}
+              onClick={() => step(-1)}
+              aria-label="Previous slide"
+              title="Previous slide (←)"
+            >
+              {chevronRight}
+            </button>
+            <div
+              className="presentation-hud__status"
+              role="status"
+              aria-atomic="true"
+            >
+              <span>
+                Slide {number} / {slides.length}
+              </span>
+              <strong title={slide?.title}>{slide?.title}</strong>
+            </div>
+            <button
+              type="button"
+              disabled={number >= slides.length}
+              onClick={() => step(1)}
+              aria-label="Next slide"
+              title="Next slide (→)"
+            >
+              {chevronRight}
+            </button>
+          </div>
+          <ElapsedTimer startedAt={session.startedAt} />
+          <div className="presentation-hud__tools">
+            <button
+              type="button"
+              aria-label="Laser pointer"
+              title="Laser pointer (L)"
+              aria-pressed={session.laserActive}
+              onClick={() => togglePresentationLaser(api)}
+            >
+              {laserPointerToolIcon}
+            </button>
+            <button
+              type="button"
+              aria-label="Speaker notes"
+              title="Speaker notes (N)"
+              aria-expanded={session.showNotes}
+              aria-controls={notesId}
+              onClick={() => togglePanel("showNotes")}
+            >
+              {stickyNoteToolIcon}
+            </button>
+            <button
+              type="button"
+              aria-label="Slide overview"
+              title="Slide overview (G)"
+              aria-haspopup="dialog"
+              aria-expanded={session.showOverview}
+              aria-controls={overviewId}
+              onClick={() => togglePanel("showOverview")}
+            >
+              {gridIcon}
+            </button>
+            <button
+              type="button"
+              aria-label="Fullscreen"
+              title="Fullscreen (F)"
+              aria-pressed={fullscreen}
+              onClick={toggleFullscreen}
+            >
+              {fullscreenIcon}
+            </button>
+            <button
+              type="button"
+              className="presentation-hud__exit"
+              aria-label="Exit presentation"
+              title="Exit presentation (Esc)"
+              onClick={() => exitPresentation(api, root.current?.ownerDocument)}
+            >
+              {CloseIcon}
+              <span>Exit</span>
+            </button>
+          </div>
+          <div className="presentation-hud__progress" aria-hidden="true">
+            <div
+              style={{
+                width: `${slides.length ? (100 * number) / slides.length : 0}%`,
+              }}
+            />
+          </div>
+        </div>
+      </div>
+      <dialog
+        ref={overview}
+        id={overviewId}
+        className="presentation-overview"
+        aria-label="Slide overview"
+        onCancel={(event) => {
+          event.preventDefault();
+          togglePanel("showOverview");
+        }}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) {
+            const rect = event.currentTarget.getBoundingClientRect();
+            if (
+              event.clientX < rect.left ||
+              event.clientX > rect.right ||
+              event.clientY < rect.top ||
+              event.clientY > rect.bottom
+            ) {
+              togglePanel("showOverview");
+            }
+          }
+        }}
+      >
+        <header>
+          <h2>Slide overview</h2>
+          <button
+            type="button"
+            aria-label="Close overview"
+            title="Close overview (Esc)"
+            onClick={() => togglePanel("showOverview")}
+          >
+            {CloseIcon}
+          </button>
+        </header>
+        <div className="presentation-overview__grid">
+          {slides.map((item, i) => (
+            <button
+              key={item.frame.id}
+              type="button"
+              aria-current={
+                item.frame.id === session.currentFrameId ? "step" : undefined
+              }
+              onClick={() => {
+                goTo(item.frame.id);
+                togglePanel("showOverview");
+              }}
+            >
+              <span>{i + 1}</span>
+              <strong>{item.title}</strong>
+            </button>
+          ))}
+        </div>
+      </dialog>
+    </div>
+  );
+};
+
+export const PresentationOverlay = () => {
+  const api = useExcalidrawAPI();
+  const session = useAtomValue(presentationSessionAtom, {
+    store: appJotaiStore,
+  });
+  return api && session.active ? (
+    <PresentationHUD api={api} session={session} />
+  ) : null;
+};
+
+export default PresentationOverlay;
