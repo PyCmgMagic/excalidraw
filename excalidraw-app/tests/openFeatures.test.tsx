@@ -13,6 +13,7 @@ import {
 import { CommentPinsOverlay } from "../comments/CommentPinsOverlay";
 import { setCommentsScene } from "../comments/commentsState";
 import { AppSidebar } from "../components/AppSidebar";
+import { PresentationOverlay } from "../presentation/PresentationOverlay";
 import { activatePresentationCanvas } from "../presentation/presentationState";
 
 const openFeatureTab = async (name: string) => {
@@ -34,6 +35,7 @@ describe("Open-source sidebar features", () => {
       <Excalidraw initialData={{ appState: { canvasId } }}>
         <AppSidebar />
         <CommentPinsOverlay />
+        <PresentationOverlay />
         <CommandPalette />
       </Excalidraw>,
     );
@@ -48,6 +50,43 @@ describe("Open-source sidebar features", () => {
     expect(window.h.elements).toMatchObject([
       { type: "frame", name: "Slide 1" },
     ]);
+  });
+
+  it("switches slides from either screen and ends the presenter window", async () => {
+    const panel = await openFeatureTab("Presentation slides");
+    const add = await panel.findByRole("button", { name: "New Slide" });
+    fireEvent.click(add);
+    fireEvent.click(add);
+    const popup = document.body.appendChild(document.createElement("iframe"));
+    const open = vi.spyOn(window, "open").mockReturnValue(popup.contentWindow);
+    try {
+      fireEvent.click(
+        panel.getByRole("button", { name: "Start Presentation" }),
+      );
+      const launch = await screen.findByRole("button", {
+        name: "Presenter view",
+      });
+      fireEvent.click(launch);
+      const speaker = within(popup.contentDocument!.body);
+      expect(
+        await speaker.findByRole("heading", { name: "Slide 1" }),
+      ).toBeVisible();
+      fireEvent.keyDown(popup.contentDocument!, { key: "ArrowRight" });
+      expect(
+        await speaker.findByRole("heading", { name: "Slide 2" }),
+      ).toBeVisible();
+      fireEvent.keyDown(launch, { key: "Home" });
+      expect(
+        await speaker.findByRole("heading", { name: "Slide 1" }),
+      ).toBeVisible();
+      fireEvent.keyDown(launch, { key: "Escape" });
+      expect(
+        await speaker.findByRole("heading", { name: "Presentation ended" }),
+      ).toBeVisible();
+    } finally {
+      open.mockRestore();
+      popup.remove();
+    }
   });
 
   it("exports speaker notes only when requested", async () => {
