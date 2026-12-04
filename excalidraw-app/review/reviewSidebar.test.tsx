@@ -139,6 +139,29 @@ describe("page review through the sidebar", () => {
     expect(panel.queryAllByRole("article")).toHaveLength(0);
   });
 
+  it("finds slides by speaker notes without changing presentation order", async () => {
+    const panel = await openTab("Presentation slides");
+    const notes = panel.getByLabelText("Speaker notes for Page B");
+    fireEvent.change(notes, {
+      target: { value: "Résumé of findings" },
+    });
+    const search = panel.getByRole("searchbox", { name: /Search slide/ });
+    fireEvent.change(search, { target: { value: "ＲÉSUMÉ" } });
+    expect(
+      panel.queryByRole("button", { name: /Review Page A/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      panel.getByRole("button", { name: /Review Page B/ }),
+    ).toBeInTheDocument();
+    expect(
+      panel.getByRole("button", { name: /Move Page B up/ }),
+    ).toBeDisabled();
+    fireEvent.change(search, { target: { value: "" } });
+    expect(
+      panel.getByRole("button", { name: /Review Page A/ }),
+    ).toBeInTheDocument();
+  });
+
   it("opens a slide's review with its page selected and keyboard focus on the selector", async () => {
     const panel = await openTab("Presentation slides");
     fireEvent.click(
