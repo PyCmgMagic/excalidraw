@@ -17,7 +17,11 @@ import {
 import "./ProjectsSidebar.scss";
 
 export const ProjectsSidebar = () => {
-  const { t } = useI18n();
+  const { t, langCode } = useI18n();
+  const dateFormat = new Intl.DateTimeFormat(langCode, {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
   const manager = useAtomValue(projectManagerAtom);
   const ready = useAtomValue(projectReadyAtom);
   const busy = useAtomValue(projectBusyAtom);
@@ -182,7 +186,10 @@ export const ProjectsSidebar = () => {
                 void run(() => manager?.openSaved(project.documentId))
               }
             >
-              {project.name}
+              <span>{project.name}</span>
+              <time dateTime={new Date(project.savedAt).toISOString()}>
+                {dateFormat.format(project.savedAt)}
+              </time>
             </button>
           </li>
         ))}
