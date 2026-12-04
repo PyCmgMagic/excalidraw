@@ -90,6 +90,7 @@ export const buildReviewReportHtml = ({
   title = t("frameReview.reportTitle"),
   generatedAt = Date.now(),
   scope = null,
+  frameOrder,
 }: {
   elements: readonly ExcalidrawElement[];
   threads: readonly CommentThread[];
@@ -97,8 +98,17 @@ export const buildReviewReportHtml = ({
   title?: string;
   generatedAt?: number;
   scope?: string | null;
+  frameOrder?: readonly string[];
 }): string => {
   const frames = getCanvasFrames(elements);
+  if (frameOrder) {
+    const positions = new Map(frameOrder.map((id, index) => [id, index]));
+    frames.sort(
+      (left, right) =>
+        (positions.get(left.id) ?? Infinity) -
+        (positions.get(right.id) ?? Infinity),
+    );
+  }
   const shownFrames = frames.filter(
     (frame) => scope === null || scope === frame.id,
   );

@@ -6,7 +6,11 @@ import type {
   ExcalidrawImperativeAPI,
 } from "@excalidraw/excalidraw/types";
 
-import { renderSlideSvg } from "../presentation/presentationState";
+import { appJotaiStore } from "../app-jotai";
+import {
+  presentationConfigAtom,
+  renderSlideSvg,
+} from "../presentation/presentationState";
 import { getCanvasFrames } from "../presentation/slideUtils";
 
 import { buildReviewReportHtml } from "./reviewReport";
@@ -38,6 +42,9 @@ export const exportReviewReport = async (
     );
     const { viewBackgroundColor, name } = api.getAppState();
     const generatedAt = Date.now();
+    const frameOrder = [
+      ...appJotaiStore.get(presentationConfigAtom).slideOrder,
+    ];
     const frameSvgs = new Map<string, string>();
     for (const frame of getCanvasFrames(snapshot.elements)) {
       if (scope !== null && frame.id !== scope) {
@@ -61,6 +68,7 @@ export const exportReviewReport = async (
       title: name?.trim() || t("frameReview.reportTitle"),
       generatedAt,
       scope,
+      frameOrder,
     });
     const blob = new win.Blob([html], { type: "text/html;charset=utf-8" });
     const url = win.URL.createObjectURL(blob);
