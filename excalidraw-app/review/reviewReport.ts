@@ -156,6 +156,7 @@ export const buildReviewReportHtml = ({
     })
     .join("");
   const unassigned = grouped.get(null) ?? [];
+  const hideEmptyUnassignedOnPrint = !unassigned.length && pages.length > 0;
   const links = pages
     .map(
       ({ anchor, heading }) => `<li><a href="#${anchor}">${heading}</a></li>`,
@@ -203,7 +204,8 @@ export const buildReviewReportHtml = ({
     body { color: #111; background: #fff; }
     main { max-width: none; padding: 0; }
     nav { display: none; }
-    section { break-before: page; }
+    section + section { break-before: page; }
+    .empty-unassigned { display: none; }
     h2, h3, .replies header { break-after: avoid; }
     .counts, time, .reason, .empty { color: #555; }
   }
@@ -225,7 +227,9 @@ export const buildReviewReportHtml = ({
 ${sections}
 ${
   showUnassigned
-    ? `<section id="unassigned"><h2>${unassignedTitle}</h2><p class="counts">${renderCounts(
+    ? `<section id="unassigned"${
+        hideEmptyUnassignedOnPrint ? ' class="empty-unassigned"' : ""
+      }><h2>${unassignedTitle}</h2><p class="counts">${renderCounts(
         unassigned,
       )}</p>${renderThreads(unassigned)}</section>`
     : ""
