@@ -112,13 +112,24 @@ export const buildReviewReportHtml = ({
             `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
           )}" alt="${escapeReviewHtml(heading)}" />`
         : "";
-      return `<section><h2>${escapeReviewHtml(heading)}</h2>
+      return `<section id="page-${index + 1}"><h2>${escapeReviewHtml(
+        heading,
+      )}</h2>
         <p class="counts">${renderCounts(items)}</p>${image}${renderThreads(
         items,
       )}</section>`;
     })
     .join("");
   const unassigned = grouped.get(null) ?? [];
+  const links = getCanvasFrames(elements)
+    .map((frame, index) => {
+      const heading =
+        frame.name?.trim() || t("frameReview.frame", { number: index + 1 });
+      return `<li><a href="#page-${index + 1}">${escapeReviewHtml(
+        heading,
+      )}</a></li>`;
+    })
+    .join("");
   return `<!doctype html>
 <html lang="${escapeReviewHtml(getLanguage().code)}" dir="${
     getLanguage().rtl ? "rtl" : "ltr"
@@ -136,6 +147,8 @@ export const buildReviewReportHtml = ({
   h2 { font-size: 1.25rem; }
   h3 { font-size: 1rem; }
   section { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #bbb; }
+  nav a { color: inherit; }
+  section:target { border-top-width: 3px; }
   .frame { display: block; max-width: 100%; max-height: 32rem; margin: 1rem auto; }
   .counts, time, .reason, .empty { color: #60646c; }
   .status { margin-inline-start: .5rem; font-weight: 400; }
@@ -153,6 +166,7 @@ export const buildReviewReportHtml = ({
     :root { color-scheme: light; font-size: 11pt; }
     body { color: #111; background: #fff; }
     main { max-width: none; padding: 0; }
+    nav { display: none; }
     section { break-before: page; }
     h2, h3, .replies header { break-after: avoid; }
     .counts, time, .reason, .empty { color: #555; }
@@ -164,8 +178,14 @@ export const buildReviewReportHtml = ({
   )}</time> · ${escapeReviewHtml(
     t("frameReview.commentsCount", { count: threads.length }),
   )}</p>
+<nav aria-label="${escapeReviewHtml(t("frameReview.contents"))}">
+  <h2>${escapeReviewHtml(t("frameReview.contents"))}</h2>
+  <ul>${links}<li><a href="#unassigned">${escapeReviewHtml(
+    t("frameReview.unassigned"),
+  )}</a></li></ul>
+</nav>
 ${sections}
-<section><h2>${escapeReviewHtml(
+<section id="unassigned"><h2>${escapeReviewHtml(
     t("frameReview.unassigned"),
   )}</h2><p class="counts">${renderCounts(unassigned)}</p>${renderThreads(
     unassigned,

@@ -159,6 +159,7 @@
     "beforeImport": "{{name}}（导入前）"
   },
   "frameReview": {
+    "contents": "报告目录",
     "previousOpen": "上一条待解决批注",
     "page": "页面",
     "allPages": "所有页面",
