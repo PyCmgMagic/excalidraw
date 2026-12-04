@@ -132,6 +132,8 @@
     "saveFailed": "无法保存批注。更改仍保留在当前会话中。"
   },
   "localProjects": {
+    "noMatches": "没有匹配的项目。",
+    "search": "搜索已保存项目",
     "copyName": "{{name}} 的副本",
     "duplicate": "复制项目",
     "title": "项目",

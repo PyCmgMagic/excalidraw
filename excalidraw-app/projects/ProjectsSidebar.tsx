@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useI18n } from "@excalidraw/excalidraw/i18n";
 
 import { useAtomValue } from "../app-jotai";
@@ -27,6 +27,11 @@ export const ProjectsSidebar = () => {
   const error = useAtomValue(persistenceErrorAtom);
   const currentId = useAtomValue(activeDocumentIdAtom);
   const recent = useAtomValue(recentProjectsAtom);
+  const [query, setQuery] = useState("");
+  const normalized = query.trim().normalize("NFKC").toLowerCase();
+  const visibleProjects = recent.filter((project) =>
+    project.name.normalize("NFKC").toLowerCase().includes(normalized),
+  );
   const inputRef = useRef<HTMLInputElement>(null);
   const name = useSyncExternalStore(
     (callback) => manager?.api.onChange(callback) || (() => {}),
@@ -149,11 +154,23 @@ export const ProjectsSidebar = () => {
         }}
       />
       <h3>{t("localProjects.recent")}</h3>
+      {recent.length > 0 && (
+        <input
+          type="search"
+          aria-label={t("localProjects.search")}
+          placeholder={t("localProjects.search")}
+          value={query}
+          onChange={(event) => setQuery(event.currentTarget.value)}
+        />
+      )}
+      {normalized && !visibleProjects.length && (
+        <p role="status">{t("localProjects.noMatches")}</p>
+      )}
       <ul
         className="projects-sidebar__list"
         aria-label={t("localProjects.recent")}
       >
-        {recent.map((project) => (
+        {visibleProjects.map((project) => (
           <li key={project.documentId}>
             <button
               type="button"
