@@ -60,6 +60,8 @@
     "saveFailed": "无法保存演示设置。更改仍保留在当前会话中。"
   },
   "comments": {
+    "noMatches": "当前视图没有匹配的批注。",
+    "search": "按内容、作者或 #编号搜索批注",
     "includeInSceneFile": "在 .excalidraw 文件中包含批注",
     "tabLabel": "画布批注",
     "pinCommand": "在画布上添加批注图钉",

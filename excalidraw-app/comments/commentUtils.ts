@@ -297,3 +297,22 @@ export const formatCommentTimestamp = (timestamp: number) => {
     date.getHours(),
   )}:${pad(date.getMinutes())}`;
 };
+
+export const searchCommentThreads = (
+  threads: readonly CommentThread[],
+  query: string,
+): readonly CommentThread[] => {
+  const normalized = query.trim().normalize("NFKC").toLowerCase();
+  if (!normalized) {
+    return threads;
+  }
+  return threads.filter(
+    (thread) =>
+      normalized === `#${thread.number}` ||
+      thread.replies.some((reply) =>
+        [reply.author, reply.content].some((text) =>
+          text.normalize("NFKC").toLowerCase().includes(normalized),
+        ),
+      ),
+  );
+};

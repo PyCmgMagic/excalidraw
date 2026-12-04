@@ -862,6 +862,8 @@
     "saveFailed": "Could not save presentation settings. Your changes are still in this session."
   },
   "comments": {
+    "noMatches": "No matching comments in this view.",
+    "search": "Search comments by text, author or #number",
     "includeInSceneFile": "Include comments in .excalidraw file",
     "tabLabel": "Canvas comments",
     "pinCommand": "Place comment pin",

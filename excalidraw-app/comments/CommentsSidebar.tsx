@@ -49,6 +49,7 @@ import {
   formatCommentTimestamp,
   getCommentStats,
   resolveThreadScenePosition,
+  searchCommentThreads,
   serializeCommentsBundle,
 } from "./commentUtils";
 import { getCommentAuthorStorage, saveCommentAuthor } from "./storage";
@@ -293,6 +294,7 @@ export function CommentsSidebar() {
     ready: boolean;
   }>({ elements: [], version: 0, ready: false });
   const elements = scene.elements;
+  const [query, setQuery] = useState("");
   const [exportingReport, setExportingReport] = useState(false);
   const [selectedIds, setSelectedIds] = useState<
     Readonly<Record<string, boolean>>
@@ -359,19 +361,23 @@ export function CommentsSidebar() {
     const element = elementsMap.get(id);
     return selectedIds[id] && element && !element.isDeleted;
   });
+  const searchedThreads = useMemo(
+    () => searchCommentThreads(pageThreads, query),
+    [pageThreads, query],
+  );
   const counts = useMemo(() => {
-    const { total, open, resolved } = getCommentStats(pageThreads);
+    const { total, open, resolved } = getCommentStats(searchedThreads);
     return {
       all: total,
       open,
       resolved,
-      selected: filterCommentThreads(pageThreads, "selected", selectedIds)
+      selected: filterCommentThreads(searchedThreads, "selected", selectedIds)
         .length,
     };
-  }, [pageThreads, selectedIds]);
+  }, [searchedThreads, selectedIds]);
   const visibleThreads = useMemo(
-    () => filterCommentThreads(pageThreads, filter, selectedIds),
-    [pageThreads, filter, selectedIds],
+    () => filterCommentThreads(searchedThreads, filter, selectedIds),
+    [searchedThreads, filter, selectedIds],
   );
 
   const focusAfterUpdate = (threadId?: string) => {
@@ -595,6 +601,7 @@ export function CommentsSidebar() {
               api?.getSceneElementsMapIncludingDeleted(),
             );
             if (thread) {
+              setQuery("");
               if (
                 !filterThreadsByFrame([thread], elements, reviewFrameId).length
               ) {
@@ -653,7 +660,7 @@ export function CommentsSidebar() {
             disabled={!api || !hydrated || !counts.open}
             onClick={() => {
               const next = getNextUnresolvedThread(
-                pageThreads,
+                searchedThreads,
                 activeId,
                 direction,
               );
@@ -672,6 +679,13 @@ export function CommentsSidebar() {
           </button>
         ))}
       </div>
+      <input
+        type="search"
+        aria-label={t("comments.search")}
+        placeholder={t("comments.search")}
+        value={query}
+        onChange={(event) => setQuery(event.currentTarget.value)}
+      />
       <div
         role="tablist"
         aria-label={t("comments.filterLabel")}
@@ -728,7 +742,9 @@ export function CommentsSidebar() {
       >
         {hydrated && !visibleThreads.length && (
           <p className="comments-sidebar__empty">
-            {t(`comments.empty.${filter}`)}
+            {query.trim()
+              ? t("comments.noMatches")
+              : t(`comments.empty.${filter}`)}
           </p>
         )}
         {api &&
