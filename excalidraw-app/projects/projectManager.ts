@@ -295,6 +295,14 @@ export class ProjectManager {
       bundle.documentId === getActiveDocumentId()
     ) {
       this.remember(bundle.documentId);
+      appJotaiStore.set(recentProjectsAtom, (recent) => [
+        {
+          documentId: bundle.documentId,
+          name: bundle.name,
+          savedAt: bundle.exportedAt,
+        },
+        ...recent.filter((project) => project.documentId !== bundle.documentId),
+      ]);
       appJotaiStore.set(projectSaveStateAtom, "saved");
       appJotaiStore.set(persistenceErrorAtom, null);
     }
