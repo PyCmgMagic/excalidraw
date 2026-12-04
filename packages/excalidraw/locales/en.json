@@ -954,6 +954,7 @@
     "beforeImport": "{{name}} (before import)"
   },
   "frameReview": {
+    "previousOpen": "Previous open comment",
     "page": "Page",
     "allPages": "All pages",
     "frame": "Frame {{number}}",

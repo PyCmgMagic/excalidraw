@@ -152,6 +152,7 @@
     "beforeImport": "{{name}}（导入前）"
   },
   "frameReview": {
+    "previousOpen": "上一条待解决批注",
     "page": "页面",
     "allPages": "所有页面",
     "frame": "画框 {{number}}",

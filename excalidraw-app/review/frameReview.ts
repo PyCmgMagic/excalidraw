@@ -134,13 +134,18 @@ export const filterThreadsByFrame = (
 export const getNextUnresolvedThread = (
   threads: readonly CommentThread[],
   activeId: string | null,
+  direction: 1 | -1 = 1,
 ): CommentThread | null => {
   const ordered = [...threads].sort(
     (a, b) => a.number - b.number || a.id.localeCompare(b.id),
   );
   const activeIndex = ordered.findIndex((thread) => thread.id === activeId);
+  const startIndex = activeIndex < 0 && direction < 0 ? 0 : activeIndex;
   for (let step = 1; step <= ordered.length; step++) {
-    const candidate = ordered[(activeIndex + step) % ordered.length];
+    const candidate =
+      ordered[
+        (startIndex + direction * step + ordered.length) % ordered.length
+      ];
     if (!candidate.resolved) {
       return candidate;
     }

@@ -646,20 +646,31 @@ export function CommentsSidebar() {
             </option>
           </select>
         </label>
-        <button
-          type="button"
-          disabled={!api || !hydrated || !counts.open}
-          onClick={() => {
-            const next = getNextUnresolvedThread(pageThreads, activeId);
-            if (api && next) {
-              setFilter("open");
-              focusReviewThread(api, next);
-              focusAfterUpdate(next.id);
-            }
-          }}
-        >
-          {t("frameReview.nextOpen")}
-        </button>
+        {([-1, 1] as const).map((direction) => (
+          <button
+            key={direction}
+            type="button"
+            disabled={!api || !hydrated || !counts.open}
+            onClick={() => {
+              const next = getNextUnresolvedThread(
+                pageThreads,
+                activeId,
+                direction,
+              );
+              if (api && next) {
+                setFilter("open");
+                focusReviewThread(api, next);
+                focusAfterUpdate(next.id);
+              }
+            }}
+          >
+            {t(
+              direction === 1
+                ? "frameReview.nextOpen"
+                : "frameReview.previousOpen",
+            )}
+          </button>
+        ))}
       </div>
       <div
         role="tablist"
