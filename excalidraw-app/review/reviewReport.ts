@@ -4,7 +4,11 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 
 import { getCanvasFrames } from "../presentation/slideUtils";
 
-import { createFrameResolver, getUnassignedReasonLabel } from "./frameReview";
+import {
+  createFrameResolver,
+  REVIEW_UNASSIGNED_FRAME_ID,
+  getUnassignedReasonLabel,
+} from "./frameReview";
 
 import type { UnassignedReason } from "./frameReview";
 import type { CommentThread } from "../comments/types";
@@ -85,25 +89,40 @@ export const buildReviewReportHtml = ({
   frameSvgs,
   title = t("frameReview.reportTitle"),
   generatedAt = Date.now(),
+  scope = null,
 }: {
   elements: readonly ExcalidrawElement[];
   threads: readonly CommentThread[];
   frameSvgs: ReadonlyMap<string, string>;
   title?: string;
   generatedAt?: number;
+  scope?: string | null;
 }): string => {
+  const frames = getCanvasFrames(elements);
+  const shownFrames = frames.filter(
+    (frame) => scope === null || scope === frame.id,
+  );
+  const showUnassigned = scope === null || scope === REVIEW_UNASSIGNED_FRAME_ID;
   const grouped = new Map<string | null, ReportThread[]>();
   const resolveFrame = createFrameResolver(elements);
   for (const thread of threads) {
     const { frameId, reason } = resolveFrame(thread);
+    if (
+      scope !== null &&
+      frameId !== scope &&
+      !(showUnassigned && frameId === null)
+    ) {
+      continue;
+    }
     const items = grouped.get(frameId) ?? [];
     items.push({ thread, reason });
     grouped.set(frameId, items);
   }
-  const sections = getCanvasFrames(elements)
+  const sections = shownFrames
     .map((frame, index) => {
       const heading =
-        frame.name?.trim() || t("frameReview.frame", { number: index + 1 });
+        frame.name?.trim() ||
+        t("frameReview.frame", { number: frames.indexOf(frame) + 1 });
       const items = grouped.get(frame.id) ?? [];
       const svg = frameSvgs.get(frame.id);
       // An SVG stays an image, never active markup in the report document.
@@ -121,15 +140,21 @@ export const buildReviewReportHtml = ({
     })
     .join("");
   const unassigned = grouped.get(null) ?? [];
-  const links = getCanvasFrames(elements)
+  const links = shownFrames
     .map((frame, index) => {
       const heading =
-        frame.name?.trim() || t("frameReview.frame", { number: index + 1 });
+        frame.name?.trim() ||
+        t("frameReview.frame", { number: frames.indexOf(frame) + 1 });
       return `<li><a href="#page-${index + 1}">${escapeReviewHtml(
         heading,
       )}</a></li>`;
     })
     .join("");
+  const unassignedTitle = escapeReviewHtml(t("frameReview.unassigned"));
+  const total = [...grouped.values()].reduce(
+    (count, items) => count + items.length,
+    0,
+  );
   return `<!doctype html>
 <html lang="${escapeReviewHtml(getLanguage().code)}" dir="${
     getLanguage().rtl ? "rtl" : "ltr"
@@ -176,19 +201,23 @@ export const buildReviewReportHtml = ({
 <p><time>${escapeReviewHtml(
     formatTime(generatedAt),
   )}</time> · ${escapeReviewHtml(
-    t("frameReview.commentsCount", { count: threads.length }),
+    t("frameReview.commentsCount", { count: total }),
   )}</p>
 <nav aria-label="${escapeReviewHtml(t("frameReview.contents"))}">
   <h2>${escapeReviewHtml(t("frameReview.contents"))}</h2>
-  <ul>${links}<li><a href="#unassigned">${escapeReviewHtml(
-    t("frameReview.unassigned"),
-  )}</a></li></ul>
+  <ul>${links}${
+    showUnassigned
+      ? `<li><a href="#unassigned">${unassignedTitle}</a></li>`
+      : ""
+  }</ul>
 </nav>
 ${sections}
-<section id="unassigned"><h2>${escapeReviewHtml(
-    t("frameReview.unassigned"),
-  )}</h2><p class="counts">${renderCounts(unassigned)}</p>${renderThreads(
-    unassigned,
-  )}</section>
+${
+  showUnassigned
+    ? `<section id="unassigned"><h2>${unassignedTitle}</h2><p class="counts">${renderCounts(
+        unassigned,
+      )}</p>${renderThreads(unassigned)}</section>`
+    : ""
+}
 </main></body></html>`;
 };

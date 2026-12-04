@@ -961,6 +961,7 @@
     "beforeImport": "{{name}} (before import)"
   },
   "frameReview": {
+    "exportCurrentPage": "Export selected page only",
     "contents": "Report contents",
     "previousOpen": "Previous open comment",
     "page": "Page",

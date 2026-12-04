@@ -454,14 +454,14 @@ export function CommentsSidebar() {
       api.setToast({ message: t("comments.readFailed") });
     }
   };
-  const exportReport = async () => {
+  const exportReport = async (scope: string | null = null) => {
     const doc = root.current?.ownerDocument;
     if (!api || !doc) {
       return;
     }
     setExportingReport(true);
     try {
-      await exportReviewReport(api, threads, doc);
+      await exportReviewReport(api, threads, doc, scope);
     } finally {
       setExportingReport(false);
     }
@@ -563,7 +563,7 @@ export function CommentsSidebar() {
           type="button"
           disabled={!api || !hydrated || exportingReport}
           title={t("frameReview.exportReportTitle")}
-          onClick={exportReport}
+          onClick={() => void exportReport()}
         >
           {t(
             exportingReport
@@ -571,6 +571,15 @@ export function CommentsSidebar() {
               : "frameReview.exportReport",
           )}
         </button>
+        {reviewFrameId !== null && (
+          <button
+            type="button"
+            disabled={!api || !hydrated || exportingReport}
+            onClick={() => void exportReport(reviewFrameId)}
+          >
+            {t("frameReview.exportCurrentPage")}
+          </button>
+        )}
         <input
           ref={fileInput}
           type="file"

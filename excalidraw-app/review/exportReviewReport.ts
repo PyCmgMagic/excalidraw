@@ -17,6 +17,7 @@ export const exportReviewReport = async (
   api: ExcalidrawImperativeAPI,
   threads: readonly CommentThread[],
   ownerDocument: Document,
+  scope: string | null = null,
 ): Promise<void> => {
   const win = ownerDocument.defaultView;
   if (!win) {
@@ -39,6 +40,9 @@ export const exportReviewReport = async (
     const generatedAt = Date.now();
     const frameSvgs = new Map<string, string>();
     for (const frame of getCanvasFrames(snapshot.elements)) {
+      if (scope !== null && frame.id !== scope) {
+        continue;
+      }
       frameSvgs.set(
         frame.id,
         await renderSlideSvg(
@@ -56,6 +60,7 @@ export const exportReviewReport = async (
       frameSvgs,
       title: name?.trim() || t("frameReview.reportTitle"),
       generatedAt,
+      scope,
     });
     const blob = new win.Blob([html], { type: "text/html;charset=utf-8" });
     const url = win.URL.createObjectURL(blob);

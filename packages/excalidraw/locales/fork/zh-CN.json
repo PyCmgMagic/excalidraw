@@ -159,6 +159,7 @@
     "beforeImport": "{{name}}（导入前）"
   },
   "frameReview": {
+    "exportCurrentPage": "仅导出当前审阅页",
     "contents": "报告目录",
     "previousOpen": "上一条待解决批注",
     "page": "页面",
