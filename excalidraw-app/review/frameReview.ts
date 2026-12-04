@@ -26,7 +26,7 @@ export type FrameReviewStats = {
   resolved: number;
 };
 
-const createFrameResolver = (elements: readonly ExcalidrawElement[]) => {
+export const createFrameResolver = (elements: readonly ExcalidrawElement[]) => {
   const elementsById = new Map(
     elements.map((element) => [element.id, element]),
   );

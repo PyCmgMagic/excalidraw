@@ -4,10 +4,7 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 
 import { getCanvasFrames } from "../presentation/slideUtils";
 
-import {
-  getThreadFrameAssignment,
-  getUnassignedReasonLabel,
-} from "./frameReview";
+import { createFrameResolver, getUnassignedReasonLabel } from "./frameReview";
 
 import type { UnassignedReason } from "./frameReview";
 import type { CommentThread } from "../comments/types";
@@ -96,8 +93,9 @@ export const buildReviewReportHtml = ({
   generatedAt?: number;
 }): string => {
   const grouped = new Map<string | null, ReportThread[]>();
+  const resolveFrame = createFrameResolver(elements);
   for (const thread of threads) {
-    const { frameId, reason } = getThreadFrameAssignment(thread, elements);
+    const { frameId, reason } = resolveFrame(thread);
     const items = grouped.get(frameId) ?? [];
     items.push({ thread, reason });
     grouped.set(frameId, items);

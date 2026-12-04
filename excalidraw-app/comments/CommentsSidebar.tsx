@@ -20,7 +20,7 @@ import {
   filterThreadsByFrame,
   getFrameReviewStats,
   getNextUnresolvedThread,
-  getThreadFrameAssignment,
+  createFrameResolver,
   getUnassignedReasonLabel,
   REVIEW_UNASSIGNED_FRAME_ID,
 } from "../review/frameReview";
@@ -330,6 +330,7 @@ export function CommentsSidebar() {
     () => new Map(scene.elements.map((element) => [element.id, element])),
     [scene],
   );
+  const resolveFrame = useMemo(() => createFrameResolver(elements), [elements]);
   const frames = useMemo(() => getCanvasFrames(scene.elements), [scene]);
   const frameStats = useMemo(
     () => getFrameReviewStats(threads, scene.elements),
@@ -727,9 +728,7 @@ export function CommentsSidebar() {
               api={api}
               elementsMap={elementsMap}
               active={activeId === thread.id}
-              unassignedReason={
-                getThreadFrameAssignment(thread, elements).reason
-              }
+              unassignedReason={resolveFrame(thread).reason}
               buttonId={`${tabsId}-thread-${thread.id}`}
               leavesOnToggle={filter === "resolved" || filter === "open"}
               onLeaveList={() =>
