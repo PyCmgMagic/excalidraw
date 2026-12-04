@@ -553,6 +553,28 @@ describe("project manager documents", () => {
     expect(appJotaiStore.get(projectBusyAtom)).toBe(false);
   });
 
+  it("duplicates attachments and review metadata under an independent canvas identity", async () => {
+    const { manager, records, bundle } = await setup();
+    await manager.duplicateCurrent();
+    const copyId = getActiveDocumentId();
+    expect(copyId).not.toBe(bundle.documentId);
+    expect(records.get(copyId)).toMatchObject({
+      documentId: copyId,
+      name: "Copy of current",
+      scene: {
+        appState: { canvasId: copyId },
+        files: bundle.scene.files,
+      },
+      presentation: bundle.presentation,
+      comments: bundle.comments,
+    });
+    replaceCommentsForDocument([]);
+    await manager.flush();
+    await manager.openSaved(bundle.documentId);
+    expect(appJotaiStore.get(commentThreadsAtom)).toEqual(bundle.comments);
+    expect(records.get(copyId)?.comments).toEqual([]);
+  });
+
   it("backs up the previous revision before importing the same document ID", async () => {
     const { manager, records, bundle } = await setup();
     const incoming = clone(bundle);
