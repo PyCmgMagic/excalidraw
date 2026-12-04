@@ -295,6 +295,7 @@ export function CommentsSidebar() {
   }>({ elements: [], version: 0, ready: false });
   const elements = scene.elements;
   const [query, setQuery] = useState("");
+  const [openOnlyReport, setOpenOnlyReport] = useState(false);
   const [exportingReport, setExportingReport] = useState(false);
   const [selectedIds, setSelectedIds] = useState<
     Readonly<Record<string, boolean>>
@@ -461,7 +462,10 @@ export function CommentsSidebar() {
     }
     setExportingReport(true);
     try {
-      await exportReviewReport(api, threads, doc, scope);
+      await exportReviewReport(api, threads, doc, {
+        scope,
+        openOnly: openOnlyReport,
+      });
     } finally {
       setExportingReport(false);
     }
@@ -593,6 +597,15 @@ export function CommentsSidebar() {
           }}
         />
       </div>
+      <label className="comments-sidebar__report-option">
+        <input
+          type="checkbox"
+          checked={openOnlyReport}
+          disabled={exportingReport}
+          onChange={(event) => setOpenOnlyReport(event.currentTarget.checked)}
+        />
+        {t("frameReview.openOnlyReport")}
+      </label>
       {draft && (
         <CommentEditor
           label={

@@ -21,8 +21,9 @@ export const exportReviewReport = async (
   api: ExcalidrawImperativeAPI,
   threads: readonly CommentThread[],
   ownerDocument: Document,
-  scope: string | null = null,
+  options: { scope?: string | null; openOnly?: boolean } = {},
 ): Promise<void> => {
+  const { scope = null, openOnly = false } = options;
   const win = ownerDocument.defaultView;
   if (!win) {
     return;
@@ -37,7 +38,9 @@ export const exportReviewReport = async (
       JSON.stringify({
         elements: api.getSceneElements(),
         files: api.getFiles(),
-        threads,
+        threads: openOnly
+          ? threads.filter((thread) => !thread.resolved)
+          : threads,
       }),
     );
     const { viewBackgroundColor, name } = api.getAppState();

@@ -110,6 +110,12 @@
     gap: 0.5rem;
   }
 
+  .comments-sidebar__report-option {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+
   .comments-sidebar__page-filter {
     display: grid;
     flex: 1 1 10rem;
