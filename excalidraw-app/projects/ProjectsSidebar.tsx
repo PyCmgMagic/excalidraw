@@ -32,10 +32,20 @@ export const ProjectsSidebar = () => {
   const currentId = useAtomValue(activeDocumentIdAtom);
   const recent = useAtomValue(recentProjectsAtom);
   const [query, setQuery] = useState("");
+  const [alphabetical, setAlphabetical] = useState(false);
   const normalized = query.trim().normalize("NFKC").toLowerCase();
   const visibleProjects = recent.filter((project) =>
     project.name.normalize("NFKC").toLowerCase().includes(normalized),
   );
+  if (alphabetical) {
+    const collator = new Intl.Collator(langCode, {
+      numeric: true,
+      sensitivity: "base",
+    });
+    visibleProjects.sort((left, right) =>
+      collator.compare(left.name, right.name),
+    );
+  }
   const inputRef = useRef<HTMLInputElement>(null);
   const name = useSyncExternalStore(
     (callback) => manager?.api.onChange(callback) || (() => {}),
@@ -166,6 +176,16 @@ export const ProjectsSidebar = () => {
           value={query}
           onChange={(event) => setQuery(event.currentTarget.value)}
         />
+      )}
+      {recent.length > 1 && (
+        <label className="projects-sidebar__sort">
+          <input
+            type="checkbox"
+            checked={alphabetical}
+            onChange={(event) => setAlphabetical(event.currentTarget.checked)}
+          />
+          {t("localProjects.sortByName")}
+        </label>
       )}
       {normalized && !visibleProjects.length && (
         <p role="status">{t("localProjects.noMatches")}</p>

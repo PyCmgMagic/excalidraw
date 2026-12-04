@@ -41,6 +41,15 @@
     outline-offset: 2px;
   }
 
+  &__sort {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+
+    input {
+      min-height: auto;
+    }
+  }
   &__status {
     margin: 0;
     font-size: 0.8rem;

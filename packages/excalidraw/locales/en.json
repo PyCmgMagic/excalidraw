@@ -934,6 +934,7 @@
     "saveFailed": "Could not save comments. Your changes are still in this session."
   },
   "localProjects": {
+    "sortByName": "Sort by project name",
     "noMatches": "No matching projects.",
     "search": "Search saved projects",
     "copyName": "Copy of {{name}}",
