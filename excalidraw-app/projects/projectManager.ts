@@ -411,6 +411,19 @@ export class ProjectManager {
     await this.openBundle(bundle, false);
   }
 
+  async duplicateCurrent() {
+    this.ensureCanSwitch();
+    const bundle = this.snapshot();
+    await this.openBundle(
+      {
+        ...bundle,
+        documentId: nanoid(),
+        name: t("localProjects.copyName", { name: bundle.name.slice(0, 180) }),
+      },
+      false,
+    );
+  }
+
   async createNew() {
     await this.openBundle(
       createProjectBundle({

@@ -116,6 +116,13 @@ export const ProjectsSidebar = () => {
         <button
           type="button"
           disabled={unavailable}
+          onClick={() => void run(() => manager?.duplicateCurrent())}
+        >
+          {t("localProjects.duplicate")}
+        </button>
+        <button
+          type="button"
+          disabled={unavailable}
           onClick={() => void run(() => manager?.download())}
         >
           {t("localProjects.download")}

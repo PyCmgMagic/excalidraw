@@ -60,9 +60,6 @@
     grid-template-columns: 1fr 1fr;
     gap: 0.5rem;
   }
-  &__actions button:last-child {
-    grid-column: 1 / -1;
-  }
   &__file {
     display: none;
   }
