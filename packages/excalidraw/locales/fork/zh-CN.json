@@ -159,6 +159,7 @@
     "beforeImport": "{{name}}（导入前）"
   },
   "frameReview": {
+    "includePreviews": "报告附带页面预览",
     "openOnlyReport": "报告仅包含待解决批注",
     "exportCurrentPage": "仅导出当前审阅页",
     "contents": "报告目录",

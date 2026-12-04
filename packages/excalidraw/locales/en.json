@@ -961,6 +961,7 @@
     "beforeImport": "{{name}} (before import)"
   },
   "frameReview": {
+    "includePreviews": "Include page previews in report",
     "openOnlyReport": "Report only open comments",
     "exportCurrentPage": "Export selected page only",
     "contents": "Report contents",

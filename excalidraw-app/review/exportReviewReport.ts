@@ -21,9 +21,13 @@ export const exportReviewReport = async (
   api: ExcalidrawImperativeAPI,
   threads: readonly CommentThread[],
   ownerDocument: Document,
-  options: { scope?: string | null; openOnly?: boolean } = {},
+  options: {
+    scope?: string | null;
+    openOnly?: boolean;
+    includePreviews?: boolean;
+  } = {},
 ): Promise<void> => {
-  const { scope = null, openOnly = false } = options;
+  const { scope = null, openOnly = false, includePreviews = true } = options;
   const win = ownerDocument.defaultView;
   if (!win) {
     return;
@@ -49,7 +53,9 @@ export const exportReviewReport = async (
       ...appJotaiStore.get(presentationConfigAtom).slideOrder,
     ];
     const frameSvgs = new Map<string, string>();
-    for (const frame of getCanvasFrames(snapshot.elements)) {
+    for (const frame of includePreviews
+      ? getCanvasFrames(snapshot.elements)
+      : []) {
       if (scope !== null && frame.id !== scope) {
         continue;
       }
