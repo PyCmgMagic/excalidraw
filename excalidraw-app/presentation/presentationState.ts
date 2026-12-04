@@ -453,6 +453,7 @@ export const renderSlideSvg = async (
   files: BinaryFiles,
   viewBackgroundColor: string,
   ownerDoc: Document,
+  annotate?: (svg: SVGSVGElement) => void,
 ): Promise<string> => {
   const svg = await exportScene({
     type: "svg",
@@ -472,6 +473,7 @@ export const renderSlideSvg = async (
       },
     },
   });
+  annotate?.(svg);
   // Match the editor's XML serialization for a standalone SVG image.
   return svg.outerHTML.replace(/&nbsp;/g, "&#160;");
 };

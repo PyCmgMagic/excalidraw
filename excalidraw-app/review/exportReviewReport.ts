@@ -13,6 +13,7 @@ import {
 } from "../presentation/presentationState";
 import { getCanvasFrames } from "../presentation/slideUtils";
 
+import { appendReviewPins, collectReviewPins } from "./reviewPins";
 import { buildReviewReportHtml } from "./reviewReport";
 
 import type { CommentThread } from "../comments/types";
@@ -53,22 +54,24 @@ export const exportReviewReport = async (
       ...appJotaiStore.get(presentationConfigAtom).slideOrder,
     ];
     const frameSvgs = new Map<string, string>();
-    for (const frame of includePreviews
-      ? getCanvasFrames(snapshot.elements)
-      : []) {
-      if (scope !== null && frame.id !== scope) {
-        continue;
+    if (includePreviews) {
+      const pins = collectReviewPins(snapshot.threads, snapshot.elements);
+      for (const frame of getCanvasFrames(snapshot.elements)) {
+        if (scope !== null && frame.id !== scope) {
+          continue;
+        }
+        frameSvgs.set(
+          frame.id,
+          await renderSlideSvg(
+            frame,
+            snapshot.elements,
+            snapshot.files,
+            viewBackgroundColor,
+            ownerDocument,
+            (svg) => appendReviewPins(svg, frame, pins.get(frame.id) ?? []),
+          ),
+        );
       }
-      frameSvgs.set(
-        frame.id,
-        await renderSlideSvg(
-          frame,
-          snapshot.elements,
-          snapshot.files,
-          viewBackgroundColor,
-          ownerDocument,
-        ),
-      );
     }
     const html = buildReviewReportHtml({
       elements: snapshot.elements,
