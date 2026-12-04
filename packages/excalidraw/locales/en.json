@@ -802,6 +802,8 @@
     "mmb": "Scroll wheel"
   },
   "presentation": {
+    "noMatches": "No matching slides.",
+    "search": "Search slide titles and notes",
     "lastSlide": "This is the last slide.",
     "presenterView": "Presenter view",
     "presentationEnded": "Presentation ended",

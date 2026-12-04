@@ -1,5 +1,7 @@
 {
   "presentation": {
+    "noMatches": "没有匹配的幻灯片。",
+    "search": "搜索幻灯片标题与讲稿",
     "lastSlide": "当前是最后一页。",
     "presenterView": "演讲者视图",
     "presentationEnded": "演示已结束",

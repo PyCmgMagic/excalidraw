@@ -98,6 +98,7 @@ const SidebarEditor = ({
   const [dragging, setDragging] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [query, setQuery] = useState("");
   const [includeSpeakerNotes, setIncludeSpeakerNotes] = useState(false);
   const root = useRef<HTMLElement>(null);
 
@@ -164,6 +165,12 @@ const SidebarEditor = ({
     }
     return children;
   }, [scene]);
+  const searchTerm = query.trim().normalize("NFKC").toLowerCase();
+  const visibleSlides = slides.filter(({ title, notes }) =>
+    [title, notes].some((text) =>
+      text.normalize("NFKC").toLowerCase().includes(searchTerm),
+    ),
+  );
   const activeCount = getActiveSlides(slides).length;
   const reviewStats = useMemo(
     () => getFrameReviewStats(threads, scene?.elements ?? []),
@@ -258,6 +265,16 @@ const SidebarEditor = ({
           {t("presentation.includeNotes")}
         </label>
       </div>
+      {slides.length > 0 && (
+        <input
+          className="presentation-sidebar__search"
+          type="search"
+          aria-label={t("presentation.search")}
+          placeholder={t("presentation.search")}
+          value={query}
+          onChange={(event) => setQuery(event.currentTarget.value)}
+        />
+      )}
       {slides.length === 0 ? (
         <div className="presentation-sidebar__empty">
           <span aria-hidden="true">{frameToolIcon}</span>
@@ -271,6 +288,8 @@ const SidebarEditor = ({
             {t("presentation.createFirst", { ratio: config.aspectRatio })}
           </button>
         </div>
+      ) : !visibleSlides.length ? (
+        <p role="status">{t("presentation.noMatches")}</p>
       ) : (
         <ol
           className="presentation-sidebar__slides"
@@ -287,7 +306,8 @@ const SidebarEditor = ({
             }
           }}
         >
-          {slides.map((slide, index) => {
+          {visibleSlides.map((slide) => {
+            const index = slide.index;
             const id = slide.frame.id;
             const children = previews.get(id) ?? [];
             const drop =
@@ -318,7 +338,7 @@ const SidebarEditor = ({
                 <div className="presentation-sidebar__card-head">
                   <span
                     className="presentation-sidebar__handle"
-                    draggable
+                    draggable={!searchTerm}
                     aria-hidden="true"
                     title={t("presentation.reorder")}
                     onDragStart={(event) => {
@@ -389,14 +409,14 @@ const SidebarEditor = ({
                   </button>
                   <IconButton
                     label={t("presentation.moveUp", { title: slide.title })}
-                    disabled={index === 0}
+                    disabled={!!searchTerm || index === 0}
                     onClick={() => moveSlide(index, index - 1)}
                   >
                     {BringForwardIcon}
                   </IconButton>
                   <IconButton
                     label={t("presentation.moveDown", { title: slide.title })}
-                    disabled={index === slides.length - 1}
+                    disabled={!!searchTerm || index === slides.length - 1}
                     onClick={() => moveSlide(index, index + 1)}
                   >
                     {SendBackwardIcon}
