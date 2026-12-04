@@ -5,7 +5,8 @@ name: Stats
 # alternately on the same runner — to the Excalidraw+ admin's Bundle size and
 # Performance pages (scripts/stats/). No run cancels another, so commits merged
 # close together are all measured.
-# OSS_STATS_TOKEN lives in the `stats` environment, which only master can use.
+# OSS_STATS_TOKEN lives in the upstream `stats` environment.
+# Forks publish their measurements as Actions artifacts.
 
 on:
   push:
@@ -37,9 +38,17 @@ jobs:
           VITE_APP_GIT_SHA: ${{ github.sha }}
           VITE_APP_ENABLE_ESLINT: "false"
       - name: Post to the Excalidraw+ admin
+        if: github.repository == 'excalidraw/excalidraw'
         run: node scripts/stats/post.mjs bundle excalidraw-app/build/bundle-stats.json
         env:
           OSS_STATS_TOKEN: ${{ secrets.OSS_STATS_TOKEN }}
+      - name: Upload bundle size report
+        if: github.repository != 'excalidraw/excalidraw'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: bundle-stats
+          path: excalidraw-app/build/bundle-stats.json
+          if-no-files-found: error
 
   perf:
     name: Performance
@@ -72,6 +81,14 @@ jobs:
       - name: Measure this commit and the one before it
         run: pnpm stats:compare --base "${BEFORE:-HEAD^}" --iterations 6 --out perf.json
       - name: Post to the Excalidraw+ admin
+        if: github.repository == 'excalidraw/excalidraw'
         run: node scripts/stats/post.mjs perf perf.json
         env:
           OSS_STATS_TOKEN: ${{ secrets.OSS_STATS_TOKEN }}
+      - name: Upload performance report
+        if: github.repository != 'excalidraw/excalidraw'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: performance-stats
+          path: perf.json
+          if-no-files-found: error
