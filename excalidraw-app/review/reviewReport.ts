@@ -109,9 +109,6 @@ export const buildReviewReportHtml = ({
         (positions.get(right.id) ?? Infinity),
     );
   }
-  const shownFrames = frames.filter(
-    (frame) => scope === null || scope === frame.id,
-  );
   const showUnassigned = scope === null || scope === REVIEW_UNASSIGNED_FRAME_ID;
   const grouped = new Map<string | null, ReportThread[]>();
   const resolveFrame = createFrameResolver(elements);
@@ -128,37 +125,41 @@ export const buildReviewReportHtml = ({
     items.push({ thread, reason });
     grouped.set(frameId, items);
   }
-  const sections = shownFrames
-    .map((frame, index) => {
-      const heading =
-        frame.name?.trim() ||
-        t("frameReview.frame", { number: frames.indexOf(frame) + 1 });
+  const pages = frames.flatMap((frame, index) =>
+    scope === null || scope === frame.id
+      ? [
+          {
+            frame,
+            anchor: `page-${index + 1}`,
+            heading: escapeReviewHtml(
+              frame.name?.trim() ||
+                t("frameReview.frame", { number: index + 1 }),
+            ),
+          },
+        ]
+      : [],
+  );
+  const sections = pages
+    .map(({ frame, anchor, heading }) => {
       const items = grouped.get(frame.id) ?? [];
       const svg = frameSvgs.get(frame.id);
       // An SVG stays an image, never active markup in the report document.
       const image = svg
         ? `<img class="frame" src="${escapeReviewHtml(
             `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`,
-          )}" alt="${escapeReviewHtml(heading)}" />`
+          )}" alt="${heading}" />`
         : "";
-      return `<section id="page-${index + 1}"><h2>${escapeReviewHtml(
-        heading,
-      )}</h2>
+      return `<section id="${anchor}"><h2>${heading}</h2>
         <p class="counts">${renderCounts(items)}</p>${image}${renderThreads(
         items,
       )}</section>`;
     })
     .join("");
   const unassigned = grouped.get(null) ?? [];
-  const links = shownFrames
-    .map((frame, index) => {
-      const heading =
-        frame.name?.trim() ||
-        t("frameReview.frame", { number: frames.indexOf(frame) + 1 });
-      return `<li><a href="#page-${index + 1}">${escapeReviewHtml(
-        heading,
-      )}</a></li>`;
-    })
+  const links = pages
+    .map(
+      ({ anchor, heading }) => `<li><a href="#${anchor}">${heading}</a></li>`,
+    )
     .join("");
   const unassignedTitle = escapeReviewHtml(t("frameReview.unassigned"));
   const total = [...grouped.values()].reduce(
