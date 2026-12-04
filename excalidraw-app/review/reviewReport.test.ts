@@ -3,6 +3,7 @@ import { defaultLang, setLanguage } from "@excalidraw/excalidraw/i18n";
 
 import { createCanvasCommentThread } from "../comments/commentUtils";
 
+import { REVIEW_UNASSIGNED_FRAME_ID } from "./frameReview";
 import { buildReviewReportHtml, escapeReviewHtml } from "./reviewReport";
 
 const frame = {
@@ -62,6 +63,51 @@ describe("standalone review report", () => {
     );
   });
 
+  it("links to pages in presentation order and preserves that link in a scoped export", () => {
+    const later = { ...frame, id: "later", x: 200, name: "Later" };
+    const options = {
+      elements: [frame, later],
+      threads: [comment("first-comment", 10), comment("second-comment", 205)],
+      frameSvgs: new Map(),
+      frameOrder: [later.id, frame.id, "missing-frame"],
+    };
+    const full = new DOMParser().parseFromString(
+      buildReviewReportHtml(options),
+      "text/html",
+    );
+    expect(
+      [...full.querySelectorAll("nav a")].map((link) => link.textContent),
+    ).toEqual(["Later", "First page", "Unassigned"]);
+    full.querySelectorAll("nav a").forEach((link) => {
+      const anchor = link.getAttribute("href")!.slice(1);
+      expect(full.getElementById(anchor)).not.toBeNull();
+    });
+    const html = buildReviewReportHtml({ ...options, scope: frame.id });
+    const scoped = new DOMParser().parseFromString(html, "text/html");
+    expect(scoped.querySelector("section")?.id).toBe("page-2");
+    expect(scoped.querySelectorAll("nav a")).toHaveLength(1);
+    expect(scoped.querySelectorAll("article")).toHaveLength(1);
+    expect(scoped.querySelector("article")?.getAttribute("aria-label")).toBe(
+      "Comment #1",
+    );
+  });
+
+  it("can export only unassigned comments without leaking unrelated canvas previews", () => {
+    const html = buildReviewReportHtml({
+      elements: [frame],
+      threads: [
+        comment("first-comment", 10),
+        comment("unassigned-comment", -10),
+      ],
+      frameSvgs: new Map([[frame.id, "<svg/>"]]),
+      scope: REVIEW_UNASSIGNED_FRAME_ID,
+    });
+    const scoped = new DOMParser().parseFromString(html, "text/html");
+    expect(scoped.querySelector("section")?.id).toBe("unassigned");
+    expect(scoped.querySelectorAll("article")).toHaveLength(1);
+    expect(scoped.querySelector("img")).toBeNull();
+  });
+
   it("renders hostile titles, authors, replies and SVG as inert text or images", () => {
     const attack = '<img src=x onerror="alert(1)"><script>alert(2)</script>&';
     const thread = comment("hostile", 10);
@@ -79,7 +125,7 @@ describe("standalone review report", () => {
     });
     const doc = new DOMParser().parseFromString(html, "text/html");
     expect(doc.title).toBe(attack);
-    expect(doc.querySelector("h2")?.textContent).toBe(attack);
+    expect(doc.querySelector("section h2")?.textContent).toBe(attack);
     expect(doc.querySelector("strong")?.textContent).toBe(attack);
     expect(doc.querySelector(".replies p")?.textContent).toBe(attack);
     expect(doc.querySelectorAll("script, [onerror], [onclick]")).toHaveLength(
