@@ -155,6 +155,46 @@ describe("page review through the sidebar", () => {
     expect(comments.getAllByRole("article")).toHaveLength(2);
   });
 
+  it("searches normalized comment numbers within a page and navigates the remaining matches", async () => {
+    const panel = await openTab("Canvas comments");
+    const search = panel.getByRole("searchbox", { name: /Search comments/ });
+    fireEvent.change(search, { target: { value: "＃３" } });
+    expect(panel.getAllByRole("article")).toHaveLength(1);
+    fireEvent.click(
+      panel.getByRole("button", { name: "Previous open comment" }),
+    );
+    expect(appJotaiStore.get(activeCommentIdAtom)).toBe("thread-3");
+    fireEvent.change(panel.getByRole("combobox", { name: "Page" }), {
+      target: { value: "page-a" },
+    });
+    expect(panel.queryAllByRole("article")).toHaveLength(0);
+    expect(panel.getByRole("button", { name: "Next Open" })).toBeDisabled();
+  });
+
+  it("exports the selected page with the chosen pending-only and text-only settings", async () => {
+    const panel = await openTab("Canvas comments");
+    fireEvent.change(panel.getByRole("combobox", { name: "Page" }), {
+      target: { value: "page-a" },
+    });
+    fireEvent.click(
+      panel.getByRole("checkbox", { name: "Report only open comments" }),
+    );
+    fireEvent.click(
+      panel.getByRole("checkbox", { name: "Include page previews in report" }),
+    );
+    fireEvent.click(
+      panel.getByRole("button", { name: "Export selected page only" }),
+    );
+    await waitFor(() =>
+      expect(exportReviewReport).toHaveBeenCalledWith(
+        expect.anything(),
+        threads,
+        screen.getByRole("combobox", { name: "Page" }).ownerDocument,
+        { scope: "page-a", openOnly: true, includePreviews: false },
+      ),
+    );
+  });
+
   it("advances to the next unresolved thread after resolving the current one", async () => {
     const panel = await openTab("Canvas comments");
     fireEvent.click(panel.getByRole("button", { name: "Next Open" }));
@@ -226,6 +266,7 @@ describe("page review through the sidebar", () => {
         expect.anything(),
         threads,
         screen.getByRole("combobox", { name: "Page" }).ownerDocument,
+        { scope: null, openOnly: false, includePreviews: true },
       ),
     );
     expect(
