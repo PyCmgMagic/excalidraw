@@ -11,7 +11,10 @@ import {
   presentationConfigAtom,
   renderSlideSvg,
 } from "../presentation/presentationState";
-import { getCanvasFrames } from "../presentation/slideUtils";
+import {
+  getCanvasFrames,
+  syncPresentationConfig,
+} from "../presentation/slideUtils";
 
 import { appendReviewPins, collectReviewPins } from "./reviewPins";
 import { buildReviewReportHtml } from "./reviewReport";
@@ -50,9 +53,12 @@ export const exportReviewReport = async (
     );
     const { viewBackgroundColor, name } = api.getAppState();
     const generatedAt = Date.now();
-    const frameOrder = [
-      ...appJotaiStore.get(presentationConfigAtom).slideOrder,
-    ];
+    // Match the slide sidebar: frames not yet in the saved order (new ones,
+    // or before the config has loaded) follow in reading order.
+    const { slideOrder: frameOrder } = syncPresentationConfig(
+      appJotaiStore.get(presentationConfigAtom),
+      snapshot.elements,
+    );
     const frameSvgs = new Map<string, string>();
     if (includePreviews) {
       const pins = collectReviewPins(snapshot.threads, snapshot.elements);
