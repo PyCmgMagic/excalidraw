@@ -169,6 +169,32 @@
   }
 }
 
+.presentation-overview-layer {
+  position: fixed;
+  inset: 0;
+  visibility: hidden;
+  transition: visibility 0s linear 110ms;
+
+  &[data-open="true"] {
+    visibility: visible;
+    transition-delay: 0s;
+  }
+
+  &__backdrop {
+    position: absolute;
+    inset: 0;
+    pointer-events: auto;
+    background: var(--overlay-bg-color);
+    opacity: 0;
+    transition: opacity 110ms ease;
+  }
+
+  &[data-open="true"] &__backdrop {
+    opacity: 1;
+    transition-duration: 180ms;
+  }
+}
+
 .presentation-overview {
   position: fixed;
   inset: auto 0 max(5rem, calc(env(safe-area-inset-bottom) + 4.5rem));
@@ -182,23 +208,13 @@
   box-shadow: var(--modal-shadow);
   opacity: 0;
   clip-path: inset(98% 18% 0 78% round 0.875rem);
-  transition: clip-path 110ms ease-in, opacity 110ms ease,
-    overlay 110ms allow-discrete, display 110ms allow-discrete;
+  transition: clip-path 110ms ease-in, opacity 110ms ease;
 
-  &[open] {
+  [data-open="true"] > & {
     opacity: 1;
     clip-path: inset(0 round 0.875rem);
     transition-duration: 180ms;
     transition-timing-function: ease-out;
-  }
-  @starting-style {
-    &[open] {
-      opacity: 0;
-      clip-path: inset(98% 18% 0 78% round 0.875rem);
-    }
-  }
-  &::backdrop {
-    background: var(--overlay-bg-color);
   }
   header {
     display: flex;
@@ -283,6 +299,8 @@
 @media (prefers-reduced-motion: reduce) {
   .presentation-overlay .presentation-notes,
   .presentation-overlay .presentation-overview,
+  .presentation-overlay .presentation-overview-layer,
+  .presentation-overlay .presentation-overview-layer__backdrop,
   .presentation-overlay .presentation-hud__progress div {
     transition: none;
   }
@@ -290,7 +308,9 @@
 
 .presentation-overlay[data-input="keyboard"] {
   .presentation-notes,
-  .presentation-overview {
+  .presentation-overview,
+  .presentation-overview-layer,
+  .presentation-overview-layer__backdrop {
     transition: none;
   }
 }

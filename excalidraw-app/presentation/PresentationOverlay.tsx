@@ -54,6 +54,75 @@ const togglePanel = (panel: "showNotes" | "showOverview") =>
     [panel]: !session[panel],
   }));
 
+const getFocusable = (container: HTMLElement) =>
+  Array.from(
+    container.querySelectorAll<HTMLElement>("button:not(:disabled), [href]"),
+  );
+
+const trapFocus = (
+  container: HTMLElement,
+  event: { shiftKey: boolean; preventDefault: () => void },
+) => {
+  const focusable = getFocusable(container);
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  const active = container.ownerDocument.activeElement;
+  if (event.shiftKey ? active === first : active === last) {
+    event.preventDefault();
+    (event.shiftKey ? last : first)?.focus();
+  }
+};
+
+/** Moves focus through the overview grid; returns whether the key was used. */
+const moveOverviewFocus = (dialog: HTMLElement | null, key: string) => {
+  const grid = dialog?.querySelector<HTMLElement>(
+    ".presentation-overview__grid",
+  );
+  const win = grid?.ownerDocument.defaultView;
+  if (!grid || !win) {
+    return false;
+  }
+  const items = Array.from(grid.querySelectorAll<HTMLButtonElement>("button"));
+  if (!items.length) {
+    return false;
+  }
+  const current = items.indexOf(
+    grid.ownerDocument.activeElement as HTMLButtonElement,
+  );
+  const columns = Math.max(
+    1,
+    win.getComputedStyle(grid).gridTemplateColumns.split(" ").filter(Boolean)
+      .length,
+  );
+  const last = items.length - 1;
+  const from = current === -1 ? 0 : current;
+  let next: number;
+  switch (key) {
+    case "arrowright":
+      next = from + 1;
+      break;
+    case "arrowleft":
+      next = from - 1;
+      break;
+    case "arrowdown":
+      next = from + columns;
+      break;
+    case "arrowup":
+      next = from - columns;
+      break;
+    case "home":
+      next = 0;
+      break;
+    case "end":
+      next = last;
+      break;
+    default:
+      return false;
+  }
+  items[Math.max(0, Math.min(last, next))].focus();
+  return true;
+};
+
 const ElapsedTimer = ({ startedAt }: { startedAt: number | null }) => {
   const { t } = useI18n();
   const ref = useRef<HTMLSpanElement>(null);
@@ -88,7 +157,7 @@ const PresentationHUD = ({
   const root = useRef<HTMLDivElement>(null);
   const { target: presenterTarget, open: showPresenterWindow } =
     usePresenterWindow();
-  const overview = useRef<HTMLDialogElement>(null);
+  const overview = useRef<HTMLDivElement>(null);
   const notesId = useId();
   const overviewId = useId();
   const [fullscreen, setFullscreen] = useState(false);
@@ -248,6 +317,19 @@ const PresentationHUD = ({
       if (root.current) {
         root.current.dataset.input = "keyboard";
       }
+      const overviewOpen = appJotaiStore.get(
+        presentationSessionAtom,
+      ).showOverview;
+      if (overviewOpen && key !== "escape" && key !== "g") {
+        // The overview is modal: arrows move through its grid instead of
+        // flipping slides behind it, and everything else (Tab, Enter…)
+        // keeps its default behaviour.
+        if (moveOverviewFocus(overview.current, key)) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+        return;
+      }
       if (
         key === " " &&
         target instanceof win.Element &&
@@ -301,13 +383,21 @@ const PresentationHUD = ({
     return () => win.removeEventListener("keydown", onKey, true);
   }, [api, step, toggleFullscreen, openPresenter, presenterTarget]);
 
+  const overviewTrigger = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     const dialog = overview.current;
-    if (session.showOverview && dialog && !dialog.open) {
-      dialog.showModal();
-      dialog.querySelector<HTMLButtonElement>('[aria-current="step"]')?.focus();
-    } else if (!session.showOverview && dialog?.open) {
-      dialog.close();
+    if (!dialog) {
+      return;
+    }
+    const doc = dialog.ownerDocument;
+    if (session.showOverview) {
+      (
+        dialog.querySelector<HTMLButtonElement>('[aria-current="step"]') ??
+        dialog.querySelector<HTMLButtonElement>("button")
+      )?.focus({ preventScroll: true });
+    } else if (dialog.contains(doc.activeElement)) {
+      // Return focus to the HUD instead of losing it with the closed layer.
+      (overviewTrigger.current ?? root.current)?.focus({ preventScroll: true });
     }
   }, [session.showOverview]);
 
@@ -327,7 +417,7 @@ const PresentationHUD = ({
         }
       }}
     >
-      <div className="presentation-dock">
+      <div className="presentation-dock" inert={session.showOverview}>
         <section
           id={notesId}
           className="presentation-notes"
@@ -426,6 +516,7 @@ const PresentationHUD = ({
               {stickyNoteToolIcon}
             </button>
             <button
+              ref={overviewTrigger}
               type="button"
               aria-label={t("presentation.overview")}
               title={t("presentation.shortcut", {
@@ -486,62 +577,63 @@ const PresentationHUD = ({
           onEnd={() => exitPresentation(api, root.current?.ownerDocument)}
         />
       )}
-      <dialog
-        ref={overview}
-        id={overviewId}
-        className="presentation-overview"
-        aria-label={t("presentation.overview")}
-        onCancel={(event) => {
-          event.preventDefault();
-          togglePanel("showOverview");
-        }}
-        onClick={(event) => {
-          if (event.target === event.currentTarget) {
-            const rect = event.currentTarget.getBoundingClientRect();
-            if (
-              event.clientX < rect.left ||
-              event.clientX > rect.right ||
-              event.clientY < rect.top ||
-              event.clientY > rect.bottom
-            ) {
-              togglePanel("showOverview");
-            }
-          }
-        }}
+      <div
+        className="presentation-overview-layer"
+        data-open={session.showOverview}
+        inert={!session.showOverview}
       >
-        <header>
-          <h2>{t("presentation.overview")}</h2>
-          <button
-            type="button"
-            aria-label={t("presentation.closeOverview")}
-            title={t("presentation.shortcut", {
-              action: t("presentation.closeOverview"),
-              shortcut: "Esc",
-            })}
-            onClick={() => togglePanel("showOverview")}
-          >
-            {CloseIcon}
-          </button>
-        </header>
-        <div className="presentation-overview__grid">
-          {slides.map((item, i) => (
+        <div
+          className="presentation-overview-layer__backdrop"
+          aria-hidden="true"
+          onClick={() => togglePanel("showOverview")}
+        />
+        <div
+          ref={overview}
+          id={overviewId}
+          className="presentation-overview"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={`${overviewId}-title`}
+          onKeyDown={(event) => {
+            if (event.key === "Tab") {
+              trapFocus(event.currentTarget, event);
+            }
+          }}
+        >
+          <header>
+            <h2 id={`${overviewId}-title`}>{t("presentation.overview")}</h2>
             <button
-              key={item.frame.id}
               type="button"
-              aria-current={
-                item.frame.id === session.currentFrameId ? "step" : undefined
-              }
-              onClick={() => {
-                goTo(item.frame.id);
-                togglePanel("showOverview");
-              }}
+              aria-label={t("presentation.closeOverview")}
+              title={t("presentation.shortcut", {
+                action: t("presentation.closeOverview"),
+                shortcut: "Esc",
+              })}
+              onClick={() => togglePanel("showOverview")}
             >
-              <span>{i + 1}</span>
-              <strong>{item.title}</strong>
+              {CloseIcon}
             </button>
-          ))}
+          </header>
+          <div className="presentation-overview__grid">
+            {slides.map((item, i) => (
+              <button
+                key={item.frame.id}
+                type="button"
+                aria-current={
+                  item.frame.id === session.currentFrameId ? "step" : undefined
+                }
+                onClick={() => {
+                  goTo(item.frame.id);
+                  togglePanel("showOverview");
+                }}
+              >
+                <span>{i + 1}</span>
+                <strong>{item.title}</strong>
+              </button>
+            ))}
+          </div>
         </div>
-      </dialog>
+      </div>
     </div>
   );
 };
