@@ -14,6 +14,7 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { appJotaiStore, useAtom, useAtomValue } from "../app-jotai";
+import { useConfirmDialog } from "../components/useConfirmDialog";
 import { getCanvasFrames } from "../presentation/slideUtils";
 import { exportReviewReport } from "../review/exportReviewReport";
 import {
@@ -57,6 +58,7 @@ import { getCommentAuthorStorage, saveCommentAuthor } from "./storage";
 import "./CommentsSidebar.scss";
 
 import type { CommentThread, CommentsFilter } from "./types";
+import type { ConfirmRequest } from "../components/useConfirmDialog";
 import type { UnassignedReason } from "../review/frameReview";
 
 const storeOptions = { store: appJotaiStore };
@@ -146,6 +148,7 @@ function ThreadCard({
   onLeaveList,
   leavesOnToggle,
   unassignedReason,
+  confirm,
 }: {
   thread: CommentThread;
   api: ExcalidrawImperativeAPI;
@@ -155,6 +158,7 @@ function ThreadCard({
   onLeaveList: () => void;
   leavesOnToggle: boolean;
   unassignedReason: UnassignedReason | null;
+  confirm: (request: ConfirmRequest) => Promise<boolean>;
 }) {
   const { t } = useI18n();
   const [reply, setReply] = useState("");
@@ -245,13 +249,13 @@ function ThreadCard({
         <button
           type="button"
           className="comments-sidebar__delete"
-          onClick={(event) => {
-            const view = event.currentTarget.ownerDocument.defaultView;
-            if (
-              view?.confirm(
-                t("comments.deleteConfirm", { number: thread.number }),
-              )
-            ) {
+          onClick={async () => {
+            const confirmed = await confirm({
+              title: t("comments.deleteTitle", { number: thread.number }),
+              message: t("comments.deleteConfirm", { number: thread.number }),
+              confirmText: t("comments.delete"),
+            });
+            if (confirmed) {
               deleteComment(thread.id);
               onLeaveList();
             }
@@ -274,6 +278,7 @@ export function CommentsSidebar() {
   const pinButton = useRef<HTMLButtonElement>(null);
   const pageSelect = useRef<HTMLSelectElement>(null);
   const tabsId = useId();
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const threads = useAtomValue(commentThreadsAtom, storeOptions);
   const sceneKey = useAtomValue(commentsSceneKeyAtom, storeOptions);
   const hydrated = useAtomValue(commentsHydratedAtom, storeOptions);
@@ -436,13 +441,15 @@ export function CommentsSidebar() {
       return;
     }
     try {
-      const result = importCommentThreads(
+      const result = await importCommentThreads(
         await file.text(),
         targetScene,
         () =>
-          !!root.current?.ownerDocument.defaultView?.confirm(
-            t("comments.importDifferent"),
-          ),
+          confirm({
+            title: t("comments.importDifferentTitle"),
+            message: t("comments.importDifferent"),
+            confirmText: t("comments.importJson"),
+          }),
       );
       api.setToast({
         message: result.ok
@@ -791,6 +798,7 @@ export function CommentsSidebar() {
               elementsMap={elementsMap}
               active={activeId === thread.id}
               unassignedReason={resolveFrame(thread).reason}
+              confirm={confirm}
               buttonId={`${tabsId}-thread-${thread.id}`}
               leavesOnToggle={filter === "resolved" || filter === "open"}
               onLeaveList={() =>
@@ -801,6 +809,7 @@ export function CommentsSidebar() {
             />
           ))}
       </div>
+      {confirmDialog}
     </div>
   );
 }

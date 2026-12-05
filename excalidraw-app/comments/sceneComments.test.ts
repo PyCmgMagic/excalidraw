@@ -91,14 +91,31 @@ describe("per-canvas review threads", () => {
     const note = createCommentFromDraft(pin, "Scoped")!;
     const exported = serializeCommentsBundle([note], Date.now(), "import-a");
     await setCommentsScene("import-b");
-    expect(importCommentThreads(exported, "import-a").ok).toBe(false);
-    expect(importCommentThreads(exported, "import-b", () => false).ok).toBe(
-      false,
-    );
+    expect((await importCommentThreads(exported, "import-a")).ok).toBe(false);
+    expect(
+      (await importCommentThreads(exported, "import-b", () => false)).ok,
+    ).toBe(false);
     expect(threads()).toEqual([]);
-    expect(importCommentThreads(exported, "import-b", () => true).ok).toBe(
-      true,
-    );
+    expect(
+      (await importCommentThreads(exported, "import-b", async () => true)).ok,
+    ).toBe(true);
     expect(threads().map((t) => t.id)).toEqual([note.id]);
+  });
+
+  it("drops an import when the canvas changes while the user is confirming it", async () => {
+    await setCommentsScene("import-c");
+    const note = createCommentFromDraft(pin, "Elsewhere")!;
+    const exported = serializeCommentsBundle([note], Date.now(), "import-c");
+    await setCommentsScene("import-d");
+    const result = await importCommentThreads(
+      exported,
+      "import-d",
+      async () => {
+        await setCommentsScene("import-e");
+        return true;
+      },
+    );
+    expect(result.ok).toBe(false);
+    expect(threads()).toEqual([]);
   });
 });

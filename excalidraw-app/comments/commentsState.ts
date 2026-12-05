@@ -415,24 +415,28 @@ const mergeCommentThreads = (incoming: CommentThread[]) => {
   return { ok: true as const, addedCount, updatedCount };
 };
 
-export const importCommentThreads = (
+export const importCommentThreads = async (
   rawJson: string,
   targetScene: string | null = getActiveDocumentId(),
-  confirmDifferentScene?: () => boolean,
+  confirmDifferentScene?: () => boolean | Promise<boolean>,
 ) => {
-  if (!targetScene || targetScene !== getActiveDocumentId()) {
+  const canvasChanged = () =>
+    !targetScene || targetScene !== getActiveDocumentId();
+  if (canvasChanged()) {
     return { ok: false as const, error: t("comments.canvasChanged") };
   }
   const parsed = parseCommentsBundle(rawJson);
   if (!parsed.ok) {
     return parsed;
   }
-  if (
-    parsed.sceneKey &&
-    parsed.sceneKey !== targetScene &&
-    !confirmDifferentScene?.()
-  ) {
-    return { ok: false as const, error: t("comments.importCancelled") };
+  if (parsed.sceneKey && parsed.sceneKey !== targetScene) {
+    if (!(await confirmDifferentScene?.())) {
+      return { ok: false as const, error: t("comments.importCancelled") };
+    }
+    // The user may have switched canvases while the question was open.
+    if (canvasChanged()) {
+      return { ok: false as const, error: t("comments.canvasChanged") };
+    }
   }
   return mergeCommentThreads(parsed.threads);
 };

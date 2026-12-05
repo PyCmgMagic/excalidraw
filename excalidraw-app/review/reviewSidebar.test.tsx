@@ -242,6 +242,30 @@ describe("page review through the sidebar", () => {
     );
   });
 
+  it("asks in an editor dialog before deleting a comment", async () => {
+    const confirmSpy = vi.spyOn(window, "confirm");
+    const panel = await openTab("Canvas comments");
+    const card = () => panel.queryByRole("article", { name: "Comment #1" });
+    fireEvent.click(within(card()!).getByRole("button", { name: "Delete" }));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(dialog.getByText("Delete comment #1?")).toBeInTheDocument();
+    fireEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+    );
+    expect(card()).toBeInTheDocument();
+
+    fireEvent.click(within(card()!).getByRole("button", { name: "Delete" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", {
+        name: "Delete",
+      }),
+    );
+    await waitFor(() => expect(card()).not.toBeInTheDocument());
+    expect(confirmSpy).not.toHaveBeenCalled();
+    confirmSpy.mockRestore();
+  });
+
   it("exits an active presentation before opening review for another page", async () => {
     act(() => {
       startPresentation(api, "page-a", false);
