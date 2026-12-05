@@ -209,6 +209,36 @@ describe("comment document lifecycle", () => {
     );
   });
 
+  it("retries a failed edit with the next successful save instead of dropping it", async () => {
+    replaceCommentsForDocument([makeThread("a"), makeThread("b")]);
+    toggleResolveComment("a");
+    await flushComments();
+
+    vi.mocked(storage.saveCommentThreads).mockRejectedValueOnce(
+      new Error("Quota exceeded"),
+    );
+    replyToComment("a", "Reply that failed to save");
+    await vi.waitFor(() =>
+      expect(appJotaiStore.get(persistenceErrorAtom)).toContain(
+        "Could not save comments",
+      ),
+    );
+    toggleResolveComment("b");
+    await vi.waitFor(() =>
+      expect(appJotaiStore.get(persistenceErrorAtom)).toBeNull(),
+    );
+
+    const [threads, , previous] = vi.mocked(storage.saveCommentThreads).mock
+      .lastCall!;
+    const changed = threads
+      .filter(
+        (thread) => previous?.find(({ id }) => id === thread.id) !== thread,
+      )
+      .map(({ id }) => id);
+    // Thread "a" still differs from what is stored, so it is written again.
+    expect(changed).toEqual(["a", "b"]);
+  });
+
   it("reports automatic save failures and makes flush reject until a retry succeeds", async () => {
     const failure = new Error("Quota exceeded");
     vi.mocked(storage.saveCommentThreads).mockRejectedValue(failure);

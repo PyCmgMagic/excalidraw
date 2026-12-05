@@ -110,14 +110,13 @@ const currentThreads = () => {
   return appJotaiStore.get(commentThreadsAtom);
 };
 
-const queueSave = (
-  scene: CommentsScene,
-  threads: readonly CommentThread[],
-  previous?: readonly CommentThread[],
-) => {
+const queueSave = (scene: CommentsScene, threads: readonly CommentThread[]) => {
   const write = saveQueue
     .catch(() => {})
     .then(async () => {
+      // Diff against what was last written successfully, read when this write
+      // runs: changes from an earlier failed write are then retried here.
+      const previous = scene.authoritative ? undefined : scene.persisted;
       try {
         if (previous) {
           await saveCommentThreads(threads, scene.key, previous);
@@ -187,7 +186,7 @@ const hydrateScene = (
       // A detached A → B activation still saves edits made before its read finished.
       // Explicit project replacement invalidates that activation instead.
       if (pending) {
-        await queueSave(scene, threads, stored).catch(() => {});
+        await queueSave(scene, threads).catch(() => {});
         scene.pending = null;
       }
     },
@@ -283,19 +282,14 @@ export const flushComments = async (): Promise<void> => {
   ) {
     return;
   }
-  await queueSave(
-    scene,
-    appJotaiStore.get(commentThreadsAtom),
-    scene.authoritative ? undefined : scene.persisted,
-  );
+  await queueSave(scene, appJotaiStore.get(commentThreadsAtom));
 };
 
 const commitThreads = (threads: CommentThread[]) => {
   const scene = ensureCurrentDocument();
-  const previous = appJotaiStore.get(commentThreadsAtom);
   appJotaiStore.set(commentThreadsAtom, threads);
   if (appJotaiStore.get(commentsHydratedAtom)) {
-    void queueSave(scene, threads, scene.authoritative ? undefined : previous);
+    void queueSave(scene, threads);
   } else {
     scene.pending = threads;
     void hydrateComments();
