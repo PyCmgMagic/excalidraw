@@ -80,6 +80,20 @@ const openTab = async (name: string) => {
   return within(await screen.findByRole("tabpanel", { name }));
 };
 
+const pageNames: Record<string, RegExp> = {
+  "page-a": /^Page A/,
+  "page-b": /^Page B/,
+  [REVIEW_UNASSIGNED_FRAME_ID]: /^Unassigned/,
+};
+const selectPage = (panel: ReturnType<typeof within>, page: string) => {
+  fireEvent.click(panel.getByRole("combobox", { name: "Page" }));
+  fireEvent.click(
+    within(panel.getByRole("listbox", { name: "Page" })).getByRole("option", {
+      name: pageNames[page],
+    }),
+  );
+};
+
 const CaptureAPI = ({
   onReady,
 }: {
@@ -118,9 +132,7 @@ describe("page review through the sidebar", () => {
 
   it("combines the page selector with the existing keyboard-operated status tabs", async () => {
     const panel = await openTab("Canvas comments");
-    fireEvent.change(panel.getByRole("combobox", { name: "Page" }), {
-      target: { value: "page-a" },
-    });
+    selectPage(panel, "page-a");
     expect(panel.getAllByRole("article")).toHaveLength(2);
     const open = panel.getByRole("tab", { name: "Open (1)" });
     fireEvent.click(open);
@@ -129,14 +141,47 @@ describe("page review through the sidebar", () => {
     fireEvent.keyDown(open, { key: "ArrowRight" });
     expect(panel.getByRole("tab", { name: "Resolved (1)" })).toHaveFocus();
     expect(panel.getByText("Review item 2")).toBeInTheDocument();
-    fireEvent.change(panel.getByRole("combobox", { name: "Page" }), {
-      target: { value: "page-b" },
-    });
+    selectPage(panel, "page-b");
     expect(panel.getByRole("tab", { name: "Resolved (0)" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
     expect(panel.queryAllByRole("article")).toHaveLength(0);
+  });
+
+  it("operates the page selector from the keyboard without closing the sidebar", async () => {
+    const panel = await openTab("Canvas comments");
+    const selector = panel.getByRole("combobox", { name: "Page" });
+    selector.focus();
+    fireEvent.keyDown(selector, { key: "ArrowDown" });
+    expect(selector).toHaveAttribute("aria-expanded", "true");
+    const options = within(
+      panel.getByRole("listbox", { name: "Page" }),
+    ).getAllByRole("option");
+    expect(options.map((option) => option.textContent)).toEqual([
+      "All pages",
+      "Page A (1 open)",
+      "Page B (1 open)",
+      "Unassigned (1 open)",
+    ]);
+    expect(selector).toHaveAttribute("aria-activedescendant", options[0].id);
+    fireEvent.keyDown(selector, { key: "ArrowDown" });
+    fireEvent.keyDown(selector, { key: "ArrowDown" });
+    expect(selector).toHaveAttribute("aria-activedescendant", options[2].id);
+    fireEvent.keyDown(selector, { key: "Enter" });
+    expect(selector).toHaveAttribute("aria-expanded", "false");
+    expect(selector).toHaveTextContent("Page B (1 open)");
+    expect(panel.getAllByRole("article")).toHaveLength(1);
+
+    fireEvent.keyDown(selector, { key: "u" });
+    expect(selector).toHaveTextContent("Unassigned (1 open)");
+    fireEvent.keyDown(selector, { key: "End" });
+    fireEvent.keyDown(selector, { key: "Escape" });
+    expect(selector).toHaveAttribute("aria-expanded", "false");
+    expect(selector).toHaveTextContent("Unassigned (1 open)");
+    expect(
+      screen.getByRole("tabpanel", { name: "Canvas comments" }),
+    ).toBeInTheDocument();
   });
 
   it("finds slides by speaker notes without changing presentation order", async () => {
@@ -173,7 +218,8 @@ describe("page review through the sidebar", () => {
       await screen.findByRole("tabpanel", { name: "Canvas comments" }),
     );
     const selector = comments.getByRole("combobox", { name: "Page" });
-    expect(selector).toHaveValue("page-a");
+    expect(selector).toHaveAttribute("data-value", "page-a");
+    expect(selector).toHaveTextContent("Page A (1 open)");
     expect(selector).toHaveFocus();
     expect(comments.getAllByRole("article")).toHaveLength(2);
   });
@@ -187,18 +233,14 @@ describe("page review through the sidebar", () => {
       panel.getByRole("button", { name: "Previous open comment" }),
     );
     expect(appJotaiStore.get(activeCommentIdAtom)).toBe("thread-3");
-    fireEvent.change(panel.getByRole("combobox", { name: "Page" }), {
-      target: { value: "page-a" },
-    });
+    selectPage(panel, "page-a");
     expect(panel.queryAllByRole("article")).toHaveLength(0);
     expect(panel.getByRole("button", { name: "Next Open" })).toBeDisabled();
   });
 
   it("exports the selected page with the chosen pending-only and text-only settings", async () => {
     const panel = await openTab("Canvas comments");
-    fireEvent.change(panel.getByRole("combobox", { name: "Page" }), {
-      target: { value: "page-a" },
-    });
+    selectPage(panel, "page-a");
     fireEvent.click(
       panel.getByRole("checkbox", { name: "Report only open comments" }),
     );
@@ -280,32 +322,34 @@ describe("page review through the sidebar", () => {
     const panel = within(
       await screen.findByRole("tabpanel", { name: "Canvas comments" }),
     );
-    expect(panel.getByRole("combobox", { name: "Page" })).toHaveValue("page-b");
+    expect(panel.getByRole("combobox", { name: "Page" })).toHaveAttribute(
+      "data-value",
+      "page-b",
+    );
     expect(panel.getByText("Review item 3")).toBeInTheDocument();
   });
 
   it("moves a deleted page's review to Unassigned instead of leaving an empty stale filter", async () => {
     const panel = await openTab("Canvas comments");
-    fireEvent.change(panel.getByRole("combobox", { name: "Page" }), {
-      target: { value: "page-a" },
-    });
+    selectPage(panel, "page-a");
     API.setElements([{ ...frames[0], isDeleted: true }, frames[1]]);
     await waitFor(() =>
-      expect(panel.getByRole("combobox", { name: "Page" })).toHaveValue(
+      expect(panel.getByRole("combobox", { name: "Page" })).toHaveAttribute(
+        "data-value",
         REVIEW_UNASSIGNED_FRAME_ID,
       ),
     );
     expect(panel.getAllByRole("article")).toHaveLength(3);
     act(() => resetReviewState());
     expect(appJotaiStore.get(reviewFrameIdAtom)).toBeNull();
-    expect(panel.getByRole("combobox", { name: "Page" })).toHaveValue("");
+    expect(panel.getByRole("combobox", { name: "Page" })).toHaveTextContent(
+      "All pages",
+    );
   });
 
   it("exports all pages and threads even while a page and status filter are active", async () => {
     const panel = await openTab("Canvas comments");
-    fireEvent.change(panel.getByRole("combobox", { name: "Page" }), {
-      target: { value: "page-a" },
-    });
+    selectPage(panel, "page-a");
     fireEvent.click(panel.getByRole("tab", { name: "Open (1)" }));
     fireEvent.click(panel.getByRole("button", { name: "Export Report" }));
     await waitFor(() =>

@@ -14,6 +14,7 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { appJotaiStore, useAtom, useAtomValue } from "../app-jotai";
+import { Select } from "../components/Select";
 import { useConfirmDialog } from "../components/useConfirmDialog";
 import { getCanvasFrames } from "../presentation/slideUtils";
 import { exportReviewReport } from "../review/exportReviewReport";
@@ -276,7 +277,7 @@ export function CommentsSidebar() {
   const importTarget = useRef<string | null>(null);
   const selectedButton = useRef<HTMLButtonElement>(null);
   const pinButton = useRef<HTMLButtonElement>(null);
-  const pageSelect = useRef<HTMLSelectElement>(null);
+  const pageSelect = useRef<HTMLButtonElement>(null);
   const tabsId = useId();
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const threads = useAtomValue(commentThreadsAtom, storeOptions);
@@ -364,6 +365,27 @@ export function CommentsSidebar() {
       setReviewFrameId(REVIEW_UNASSIGNED_FRAME_ID);
     }
   }, [frames, reviewFrameId, scene.ready, setReviewFrameId]);
+  const pageOptions = useMemo(
+    () => [
+      { value: "", label: t("frameReview.allPages") },
+      ...frames.map((frame, index) => ({
+        value: frame.id,
+        label: t("frameReview.pageOption", {
+          title:
+            frame.name?.trim() || t("frameReview.frame", { number: index + 1 }),
+          count: frameStats.get(frame.id)?.open ?? 0,
+        }),
+      })),
+      {
+        value: REVIEW_UNASSIGNED_FRAME_ID,
+        label: t("frameReview.pageOption", {
+          title: t("frameReview.unassigned"),
+          count: frameStats.get(null)?.open ?? 0,
+        }),
+      },
+    ],
+    [frames, frameStats, t],
+  );
   const hasSelection = Object.keys(selectedIds).some((id) => {
     const element = elementsMap.get(id);
     return selectedIds[id] && element && !element.isDeleted;
@@ -666,35 +688,19 @@ export function CommentsSidebar() {
         />
       )}
       <div className="comments-sidebar__review-controls">
-        <label className="comments-sidebar__page-filter">
-          {t("frameReview.page")}
-          <select
+        <div className="comments-sidebar__page-filter">
+          <span id={`${tabsId}-page-label`}>{t("frameReview.page")}</span>
+          <Select
             ref={pageSelect}
+            aria-labelledby={`${tabsId}-page-label`}
             value={reviewFrameId ?? ""}
-            onChange={(event) => {
-              setReviewFrameId(event.currentTarget.value || null);
+            options={pageOptions}
+            onChange={(value) => {
+              setReviewFrameId(value || null);
               appJotaiStore.set(activeCommentIdAtom, null);
             }}
-          >
-            <option value="">{t("frameReview.allPages")}</option>
-            {frames.map((frame, index) => (
-              <option key={frame.id} value={frame.id}>
-                {t("frameReview.pageOption", {
-                  title:
-                    frame.name?.trim() ||
-                    t("frameReview.frame", { number: index + 1 }),
-                  count: frameStats.get(frame.id)?.open ?? 0,
-                })}
-              </option>
-            ))}
-            <option value={REVIEW_UNASSIGNED_FRAME_ID}>
-              {t("frameReview.pageOption", {
-                title: t("frameReview.unassigned"),
-                count: frameStats.get(null)?.open ?? 0,
-              })}
-            </option>
-          </select>
-        </label>
+          />
+        </div>
         {([-1, 1] as const).map((direction) => (
           <button
             key={direction}
