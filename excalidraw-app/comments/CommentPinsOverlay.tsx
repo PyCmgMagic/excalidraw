@@ -132,6 +132,27 @@ export const CommentPinsOverlay = ({
       return;
     }
     let frame: number | null = null;
+    // sync() runs on every pan/zoom frame: translate each label only once.
+    const status = {
+      open: t("comments.filter.open").toLowerCase(),
+      resolved: t("comments.filter.resolved").toLowerCase(),
+    };
+    const labels = new Map<string, string>();
+    const getPinLabel = (item: CommentThread, orphaned: boolean) => {
+      const key = `${orphaned ? "o" : "p"}:${item.id}`;
+      let label = labels.get(key);
+      if (label === undefined) {
+        label = t(
+          orphaned ? "comments.orphanedPinLabel" : "comments.pinLabel",
+          {
+            number: item.number,
+            status: item.resolved ? status.resolved : status.open,
+          },
+        );
+        labels.set(key, label);
+      }
+      return label;
+    };
     const sync = () => {
       frame = null;
       const state = api.getAppState();
@@ -182,17 +203,7 @@ export const CommentPinsOverlay = ({
         if (item === thread) {
           anchor = point;
         }
-        const label = t(
-          pos.orphaned ? "comments.orphanedPinLabel" : "comments.pinLabel",
-          {
-            number: item.number,
-            status: t(
-              item.resolved
-                ? "comments.filter.resolved"
-                : "comments.filter.open",
-            ).toLowerCase(),
-          },
-        );
+        const label = getPinLabel(item, pos.orphaned);
         if (pin.title !== label) {
           pin.title = label;
           pin.setAttribute("aria-label", label);

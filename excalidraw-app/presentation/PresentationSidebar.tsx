@@ -167,12 +167,19 @@ const SidebarEditor = ({
     return children;
   }, [scene]);
   const searchTerm = query.trim().normalize("NFKC").toLowerCase();
-  const visibleSlides = slides.filter(({ title, notes }) =>
-    [title, notes].some((text) =>
-      text.normalize("NFKC").toLowerCase().includes(searchTerm),
-    ),
+  // Typing notes re-renders on every keystroke, so only re-filter when needed.
+  const visibleSlides = useMemo(
+    () =>
+      searchTerm
+        ? slides.filter(({ title, notes }) =>
+            [title, notes].some((text) =>
+              text.normalize("NFKC").toLowerCase().includes(searchTerm),
+            ),
+          )
+        : slides,
+    [slides, searchTerm],
   );
-  const activeCount = getActiveSlides(slides).length;
+  const activeCount = useMemo(() => getActiveSlides(slides).length, [slides]);
   const reviewStats = useMemo(
     () => getFrameReviewStats(threads, scene?.elements ?? []),
     [threads, scene],

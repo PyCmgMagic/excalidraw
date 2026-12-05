@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useI18n } from "@excalidraw/excalidraw/i18n";
 
 import { useAtomValue } from "../app-jotai";
@@ -19,10 +26,14 @@ import "./ProjectsSidebar.scss";
 
 export const ProjectsSidebar = () => {
   const { t, langCode } = useI18n();
-  const dateFormat = new Intl.DateTimeFormat(langCode, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  const dateFormat = useMemo(
+    () =>
+      new Intl.DateTimeFormat(langCode, {
+        dateStyle: "medium",
+        timeStyle: "short",
+      }),
+    [langCode],
+  );
   const manager = useAtomValue(projectManagerAtom);
   const ready = useAtomValue(projectReadyAtom);
   const busy = useAtomValue(projectBusyAtom);
@@ -35,21 +46,30 @@ export const ProjectsSidebar = () => {
   const [query, setQuery] = useState("");
   const [alphabetical, setAlphabetical] = useState(false);
   const normalized = query.trim().normalize("NFKC").toLowerCase();
-  const visibleProjects = recent.filter((project) =>
-    project.name.normalize("NFKC").toLowerCase().includes(normalized),
-  );
-  if (alphabetical) {
-    const collator = new Intl.Collator(langCode, {
-      numeric: true,
-      sensitivity: "base",
-    });
-    visibleProjects.sort((left, right) =>
-      collator.compare(left.name, right.name),
-    );
-  }
+  const visibleProjects = useMemo(() => {
+    const matches = normalized
+      ? recent.filter((project) =>
+          project.name.normalize("NFKC").toLowerCase().includes(normalized),
+        )
+      : [...recent];
+    if (alphabetical) {
+      const collator = new Intl.Collator(langCode, {
+        numeric: true,
+        sensitivity: "base",
+      });
+      matches.sort((left, right) => collator.compare(left.name, right.name));
+    }
+    return matches;
+  }, [recent, normalized, alphabetical, langCode]);
   const inputRef = useRef<HTMLInputElement>(null);
+  // A stable subscription: an inline one would unsubscribe and resubscribe
+  // to every editor change on each render.
+  const subscribeToName = useCallback(
+    (callback: () => void) => manager?.api.onChange(callback) ?? (() => {}),
+    [manager],
+  );
   const name = useSyncExternalStore(
-    (callback) => manager?.api.onChange(callback) || (() => {}),
+    subscribeToName,
     () => manager?.api.getAppState().name || "",
   );
 
