@@ -20,6 +20,7 @@ import type {
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { appJotaiStore, useAtomValue } from "../app-jotai";
+import { Checkbox } from "../components/Checkbox";
 import {
   commentThreadsAtom,
   commentsHydratedAtom,
@@ -255,15 +256,14 @@ const SidebarEditor = ({
             exporting ? "presentation.exporting" : "presentation.exportHandout",
           )}
         </button>
-        <label className="presentation-sidebar__handout-notes">
-          <input
-            type="checkbox"
-            checked={includeSpeakerNotes}
-            disabled={!activeCount || exporting}
-            onChange={(event) => setIncludeSpeakerNotes(event.target.checked)}
-          />
+        <Checkbox
+          className="presentation-sidebar__handout-notes"
+          checked={includeSpeakerNotes}
+          disabled={!activeCount || exporting}
+          onChange={setIncludeSpeakerNotes}
+        >
           {t("presentation.includeNotes")}
-        </label>
+        </Checkbox>
       </div>
       {slides.length > 0 && (
         <input

@@ -1,6 +1,7 @@
 import { useI18n } from "@excalidraw/excalidraw/i18n";
 
 import { appJotaiStore, useAtom, useAtomValue } from "../app-jotai";
+import { Checkbox } from "../components/Checkbox";
 
 import {
   commentsHydratedAtom,
@@ -16,21 +17,13 @@ export const SceneFileCommentsOption = () => {
   const threads = useAtomValue(commentThreadsAtom, store);
   const [included, setIncluded] = useAtom(includeCommentsInFileAtom, store);
   return (
-    <label
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: "0.5em",
-        marginBlock: "0.5em",
-      }}
+    <Checkbox
+      className="scene-file-comments-option"
+      checked={included}
+      disabled={!hydrated || !threads.length}
+      onChange={setIncluded}
     >
-      <input
-        type="checkbox"
-        checked={included}
-        disabled={!hydrated || !threads.length}
-        onChange={(event) => setIncluded(event.target.checked)}
-      />
       {t("comments.includeInSceneFile")}
-    </label>
+    </Checkbox>
   );
 };

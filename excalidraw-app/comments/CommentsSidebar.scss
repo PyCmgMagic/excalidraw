@@ -108,10 +108,11 @@
     gap: 0.5rem;
   }
 
-  .comments-sidebar__report-option {
+  .comments-sidebar__report-options {
     display: flex;
-    align-items: center;
-    gap: 0.4rem;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.125rem;
   }
 
   .comments-sidebar__page-filter {

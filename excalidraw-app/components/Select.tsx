@@ -2,9 +2,9 @@ import clsx from "clsx";
 import { useEffect, useId, useRef, useState } from "react";
 import { chevronRight } from "@excalidraw/excalidraw/components/icons";
 
-import type { KeyboardEvent, Ref } from "react";
-
 import "./Select.scss";
+
+import type { KeyboardEvent, Ref } from "react";
 
 export type SelectOption<T extends string> = {
   value: T;

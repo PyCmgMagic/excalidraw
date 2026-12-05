@@ -3,6 +3,7 @@ import { useI18n } from "@excalidraw/excalidraw/i18n";
 
 import { useAtomValue } from "../app-jotai";
 import { isCollaboratingAtom } from "../collab/Collab";
+import { Checkbox } from "../components/Checkbox";
 
 import { activeDocumentIdAtom, persistenceErrorAtom } from "./documentContext";
 import { MAX_PROJECT_BUNDLE_BYTES } from "./projectBundle";
@@ -178,14 +179,9 @@ export const ProjectsSidebar = () => {
         />
       )}
       {recent.length > 1 && (
-        <label className="projects-sidebar__sort">
-          <input
-            type="checkbox"
-            checked={alphabetical}
-            onChange={(event) => setAlphabetical(event.currentTarget.checked)}
-          />
+        <Checkbox checked={alphabetical} onChange={setAlphabetical}>
           {t("localProjects.sortByName")}
-        </label>
+        </Checkbox>
       )}
       {normalized && !visibleProjects.length && (
         <p role="status">{t("localProjects.noMatches")}</p>

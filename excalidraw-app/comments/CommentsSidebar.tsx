@@ -14,6 +14,7 @@ import type { ExcalidrawElement } from "@excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 
 import { appJotaiStore, useAtom, useAtomValue } from "../app-jotai";
+import { Checkbox } from "../components/Checkbox";
 import { Select } from "../components/Select";
 import { useConfirmDialog } from "../components/useConfirmDialog";
 import { getCanvasFrames } from "../presentation/slideUtils";
@@ -628,26 +629,22 @@ export function CommentsSidebar() {
           }}
         />
       </div>
-      <label className="comments-sidebar__report-option">
-        <input
-          type="checkbox"
+      <div className="comments-sidebar__report-options">
+        <Checkbox
           checked={openOnlyReport}
           disabled={exportingReport}
-          onChange={(event) => setOpenOnlyReport(event.currentTarget.checked)}
-        />
-        {t("frameReview.openOnlyReport")}
-      </label>
-      <label className="comments-sidebar__report-option">
-        <input
-          type="checkbox"
+          onChange={setOpenOnlyReport}
+        >
+          {t("frameReview.openOnlyReport")}
+        </Checkbox>
+        <Checkbox
           checked={includeReportPreviews}
           disabled={exportingReport}
-          onChange={(event) =>
-            setIncludeReportPreviews(event.currentTarget.checked)
-          }
-        />
-        {t("frameReview.includePreviews")}
-      </label>
+          onChange={setIncludeReportPreviews}
+        >
+          {t("frameReview.includePreviews")}
+        </Checkbox>
+      </div>
       {draft && (
         <CommentEditor
           label={

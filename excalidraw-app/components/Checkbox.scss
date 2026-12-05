@@ -1,0 +1,94 @@
+// Doubled attribute selector so the sidebars' generic `button` rules never win.
+.excalidraw .app-checkbox[role="checkbox"][role="checkbox"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 0.5rem;
+  width: auto;
+  min-width: 0;
+  min-height: 1.75rem;
+  margin: 0;
+  padding: 0.125rem 0.25rem 0.125rem 0;
+  border: 0;
+  border-radius: var(--border-radius-md);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 400;
+  text-align: start;
+  cursor: pointer;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+
+  &:hover:not(:disabled) {
+    background: transparent;
+    border-color: transparent;
+
+    .app-checkbox__box {
+      border-color: var(--color-primary);
+    }
+  }
+
+  &:focus-visible {
+    outline: none;
+
+    .app-checkbox__box {
+      outline: 2px solid var(--color-primary);
+      outline-offset: 2px;
+    }
+  }
+
+  &:disabled {
+    opacity: 0.55;
+    cursor: default;
+  }
+
+  .app-checkbox__box {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 1rem;
+    height: 1rem;
+    border: 1.5px solid var(--color-gray-40, var(--default-border-color));
+    border-radius: 0.25rem;
+    background: var(--color-surface-lowest);
+    color: var(--color-surface-lowest);
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+
+    svg {
+      width: 0.75rem;
+      height: 0.75rem;
+      stroke-width: 3px;
+      opacity: 0;
+      transform: scale(0.6);
+      transition: opacity 0.12s ease, transform 0.12s ease;
+    }
+  }
+
+  &.is-checked .app-checkbox__box {
+    border-color: var(--color-primary);
+    background: var(--color-primary);
+
+    svg {
+      opacity: 1;
+      transform: none;
+    }
+  }
+
+  .app-checkbox__label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  @media (pointer: coarse) {
+    min-height: 2.75rem;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .app-checkbox__box,
+    .app-checkbox__box svg {
+      transition: none;
+    }
+  }
+}
