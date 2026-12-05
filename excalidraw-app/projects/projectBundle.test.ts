@@ -1,5 +1,6 @@
 import {
   newElement,
+  newFreeDrawElement,
   newFrameElement,
   newImageElement,
   newTextElement,
@@ -380,6 +381,30 @@ describe("complete project packages", () => {
     expect(
       parseProjectBundle("中".repeat(Math.ceil(MAX_PROJECT_BUNDLE_BYTES / 3))),
     ).toEqual({ ok: false, error: expect.stringContaining("50 MB") });
+  });
+
+  it("saves large handwritten drawings whose points exceed a million JSON values", () => {
+    const input = makeInput();
+    const points = Array.from(
+      { length: 1_000 },
+      (_, index) => [index, index % 7] as const,
+    );
+    input.elements = [
+      ...input.elements,
+      ...Array.from({ length: 300 }, (_, index) =>
+        newFreeDrawElement({
+          type: "freedraw",
+          x: index,
+          y: 0,
+          points: points as any,
+          pressures: points.map(() => 0.5),
+          simulatePressure: false,
+        }),
+      ),
+    ];
+    const bundle = createProjectBundle(input);
+    expect(bundle.scene.elements).toHaveLength(input.elements.length);
+    expect(parseProjectBundle(serializeProjectBundle(bundle)).ok).toBe(true);
   });
 
   it("rejects cyclic metadata without hanging or throwing outside the parse contract", () => {

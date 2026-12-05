@@ -92,48 +92,62 @@ const isFiniteNumber = (value: unknown): value is number =>
 const isTimestamp = (value: unknown): value is number =>
   isFiniteNumber(value) && Number.isFinite(new Date(value).getTime());
 
+// Objects and arrays only. A 50 MB bundle holds at most a few million of them
+// (e.g. freedraw points), so this bounds the walk without rejecting real
+// drawings: counting every number used to fail on ~1k handwritten strokes.
+const MAX_JSON_CONTAINERS = 5_000_000;
+const MAX_JSON_DEPTH = 100;
+
+const validateJsonLeaf = (item: unknown) => {
+  if (typeof item === "number" && !Number.isFinite(item)) {
+    fail("The project contains a non-finite number.");
+  }
+  if (
+    typeof item === "function" ||
+    typeof item === "symbol" ||
+    typeof item === "bigint"
+  ) {
+    fail("The project contains data that cannot be saved as JSON.");
+  }
+};
+
 /** Reject dangerous keys and non-JSON numbers before a serializer can hide them. */
 const validateJsonTree = (value: unknown) => {
-  const pending: { value: unknown; depth: number; leaving?: boolean }[] = [
-    { value, depth: 0 },
-  ];
+  const pending: { value: object; depth: number; leaving?: boolean }[] = [];
   const ancestors = new Set<object>();
-  let visited = 0;
+  let containers = 0;
+  const visit = (item: unknown, depth: number) => {
+    if (item && typeof item === "object") {
+      if (++containers > MAX_JSON_CONTAINERS || depth > MAX_JSON_DEPTH) {
+        fail("The project contains too much nested data.");
+      }
+      pending.push({ value: item, depth });
+    } else {
+      // Leaves are checked in place instead of going through the stack.
+      validateJsonLeaf(item);
+    }
+  };
+  visit(value, 0);
   while (pending.length) {
     const entry = pending.pop()!;
+    const item = entry.value;
     if (entry.leaving) {
-      ancestors.delete(entry.value as object);
+      ancestors.delete(item);
       continue;
     }
-    if (++visited > 1_000_000 || entry.depth > 100) {
-      fail("The project contains too much nested data.");
+    if (ancestors.has(item)) {
+      fail("The project contains circular data.");
     }
-    const item = entry.value;
-    if (typeof item === "number" && !Number.isFinite(item)) {
-      fail("The project contains a non-finite number.");
+    ancestors.add(item);
+    pending.push({ value: item, depth: entry.depth, leaving: true });
+    if (!Array.isArray(item) && !isRecord(item)) {
+      fail("The project contains a non-JSON object.");
     }
-    if (
-      typeof item === "function" ||
-      typeof item === "symbol" ||
-      typeof item === "bigint"
-    ) {
-      fail("The project contains data that cannot be saved as JSON.");
-    }
-    if (item && typeof item === "object") {
-      if (ancestors.has(item)) {
-        fail("The project contains circular data.");
+    for (const [key, child] of Object.entries(item)) {
+      if (DANGEROUS_KEYS.has(key)) {
+        fail("The project contains an unsafe property name.");
       }
-      ancestors.add(item);
-      pending.push({ value: item, depth: entry.depth, leaving: true });
-      if (!Array.isArray(item) && !isRecord(item)) {
-        fail("The project contains a non-JSON object.");
-      }
-      for (const [key, child] of Object.entries(item)) {
-        if (DANGEROUS_KEYS.has(key)) {
-          fail("The project contains an unsafe property name.");
-        }
-        pending.push({ value: child, depth: entry.depth + 1 });
-      }
+      visit(child, entry.depth + 1);
     }
   }
 };
