@@ -81,6 +81,8 @@
     border-radius: var(--border-radius-lg);
     background: var(--island-bg-color, var(--color-surface-lowest));
     box-shadow: var(--shadow-island);
+    // Don't inherit a bold label wrapper's weight.
+    font-weight: 400;
     animation: app-select-in 0.12s ease-out;
 
     &[hidden] {
