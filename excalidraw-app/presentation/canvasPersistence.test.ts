@@ -57,6 +57,27 @@ describe("presentation canvas persistence", () => {
     });
   });
 
+  it("still loads the next canvas after an earlier presentation save failed", async () => {
+    await storage.savePresentationConfig(config("slide"), "after-failure-a");
+    await storage.savePresentationConfig(config("kept"), "after-failure-b");
+    await activatePresentationCanvas("after-failure-a", ["slide"]);
+    vi.spyOn(storage, "savePresentationConfig").mockRejectedValueOnce(
+      new Error("Quota exceeded"),
+    );
+    updateSlideMeta("slide", { notes: "unsaved" });
+    await expect(flushPresentationConfig()).rejects.toThrow("Quota exceeded");
+
+    await activatePresentationCanvas("after-failure-b", ["kept"]);
+    expect(appJotaiStore.get(presentationHydratedAtom)).toBe(true);
+    expect(appJotaiStore.get(presentationConfigAtom)).toEqual(config("kept"));
+    // Saving resumes normally on the new canvas.
+    updateSlideMeta("kept", { notes: "saved" });
+    await flushPresentationConfig();
+    expect(
+      await storage.loadPresentationConfig("after-failure-b", ["kept"]),
+    ).toMatchObject({ slidesById: { kept: { notes: "saved" } } });
+  });
+
   it("migrates only matching legacy frame metadata after a drawing first appears blank", async () => {
     const db = createStore("excalidraw-presentation-db", "presentation-store");
     const legacy = config("a2", "b1", "a1");

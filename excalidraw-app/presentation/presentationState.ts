@@ -208,7 +208,10 @@ export const activatePresentationCanvas = (
     ready: Promise.resolve(),
   };
   activeCanvas = canvas;
+  // A failed earlier write is already reported through persistenceErrorAtom;
+  // it must not keep this canvas from ever loading.
   canvas.ready = pendingWrites
+    .catch(() => {})
     .then(() => loadPresentationConfig(canvasId, frameIds))
     .then((config) => {
       if (
