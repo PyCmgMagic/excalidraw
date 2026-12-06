@@ -24,7 +24,7 @@
 
 ## 3. 使用方式
 
-[实机演示（1 分 48 秒，1080p，中文字幕）](docs/demo.mp4)。视频涵盖幻灯片编排与讲义、双屏放映、按页审阅与报告、完整项目包和原生文件交接。[可编辑的课程评审示例](docs/demo/course-review.excalidraw-project.json)
+[实机演示（2 分 35 秒，1080p，中文字幕）](docs/demo.mp4)。视频先展示原版白板的绘图、连线、编组和导出，再演示幻灯片编排、双屏放映、按页审阅和离线交接。[可编辑的课程评审示例](docs/demo/course-review.excalidraw-project.json)
 
 在主菜单中选择简体中文，可使用本 fork 的演示、批注、项目和审阅中文界面。新增词条独立维护，不覆盖上游 Crowdin 中文文件。
 
