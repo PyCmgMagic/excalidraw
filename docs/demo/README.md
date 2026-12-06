@@ -2,7 +2,7 @@
 
 [观看视频](../demo.mp4) · [中文字幕](../demo.srt) · [打开同一示例](course-review.excalidraw-project.json)
 
-成品为 2 分 29 秒、1920×1080、30 fps 的 H.264 MP4，约 6.85 MB，包含 17 条字幕和 6 个章节。录制中实际下载的[最终项目包](course-review-final.excalidraw-project.json)和[独立审阅报告](review-report.html)也一并提供；[时间轴](timeline.json)记录字幕与章节时间。
+成品为 2 分 29 秒、1920×1080、30 fps 的 H.264 MP4，约 6.85 MB，包含 17 条字幕和 6 个章节。打开示例即可复现项目包下载和审阅报告导出。
 
 视频基于赛道二应用提交 `4dabcba4`。画面来自真实 Chromium 浏览器，由 Playwright 驱动正常按钮、键盘和文件入口录制。未调用应用 Store、编辑器内部 API 或注入项目状态。录制过程中的紫色鼠标指针仅用于显示实际点击位置，不属于产品界面。没有旁白或背景音乐，中文说明位于画面下方独立字幕栏。
 

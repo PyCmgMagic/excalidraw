@@ -25,3 +25,6 @@ dev-dist
 html
 meta*.json
 .claude
+
+# Local demo recordings and browser artifacts
+/output/playwright/
